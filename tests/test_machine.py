@@ -14,10 +14,15 @@ class Io(FakeIo):
     def __init__(self, home):
         FakeIo.__init__(self, home)
         self.version = "2.1.327"
-        self.lingers = True
+        self.lingers, self.linger_works = True, False
 
     def linger(self):
         return "ada", self.lingers
+
+    def enable_linger(self):
+        self.calls.append(("enable_linger",))
+        self.lingers = self.linger_works
+        return 0 if self.linger_works else 1
 
     def claude_version(self):
         return self.version
@@ -37,25 +42,44 @@ class TheSetUpFiles(Home):
 
     def test_a_first_set_up(self):
         self.assertEqual(self.run_(), 0)
-        with open(self.io.command, encoding="utf-8") as f:
-            self.assertEqual(f.read(), machine.command_text(self.io.main))
-        self.assertEqual(stat.S_IMODE(os.stat(self.io.command).st_mode), 0o755)
+        self.assertEqual(os.readlink(self.io.command), os.path.join(ROOT, "bin", "kit"))
         self.assertEqual(self.json(self.io.config), config.defaults())
         self.assertEqual(self.json(self.io.claude_state),
                          {"hasCompletedOnboarding": True, "lastOnboardingVersion": "2.1.327", "theme": "dark"})
         self.assertEqual(stat.S_IMODE(os.stat(self.io.claude_state).st_mode), 0o600)
-        self.assertEqual(self.json(self.io.claude_settings), {"disableClaudeAiConnectors": True})
+        self.assertFalse(os.path.lexists(self.io.claude_settings))     # the connectors are each session's
         [record] = self.log()
         self.assertEqual(record["command"], "setup-files")
         kinds = [next(iter(c)) for c in record["changes"]]
-        self.assertEqual(kinds, ["write", "append", "write", "link", "copy", "set", "set"])
-        self.assertEqual(record["changes"][0]["content"], machine.command_text(self.io.main))
+        self.assertEqual(kinds, ["link", "append", "write", "link", "copy", "set"])
         with open(self.io.bashrc, encoding="utf-8") as f:
             self.assertEqual(f.read(), machine.BASHRC)
         umask = os.umask(0o22)
         os.umask(umask)
         self.assertEqual(stat.S_IMODE(os.stat(self.io.bashrc).st_mode), 0o644 & ~umask)
-        self.assertEqual(self.io.out.getvalue().count("kit setup-files: "), 7)
+        self.assertEqual(self.io.out.getvalue().count("kit setup-files: "), 6)
+
+    def test_a_description_of_the_machine_s_with_the_hard_window(self):
+        """named with the edit as a step not done (exit 3, the files set all the same); its bytes are left. One
+        without the field and one that cannot be read are not named"""
+        agents = os.path.join(self.io.own, "agents")
+        mine = self.put(os.path.join(agents, "mine.json"), '{"model": "opus", "context_window": 132000}\n')
+        self.put(os.path.join(agents, "fine.json"), json.dumps({"model": "opus", "compact_window": 132000}))
+        self.put(os.path.join(agents, "broken.json"), "{not json")
+        edit = "%s.context_window is gone: compact_window in its place, with the same value" % mine
+        for args in (["--dry-run"], []):
+            self.io.err.truncate(0)
+            self.io.err.seek(0)
+            self.assertEqual(self.run_(*args), machine.NOT_DONE)
+            said = [line for line in self.io.err.getvalue().splitlines() if "not done" in line]
+            self.assertEqual(said, ["kit setup-files: not done: %s" % edit])
+        self.assertEqual(os.readlink(self.io.command), os.path.join(ROOT, "bin", "kit"))
+        self.assertEqual(self.log()[-1]["left"], [edit])
+        with open(mine, encoding="utf-8") as f:
+            self.assertEqual(f.read(), '{"model": "opus", "context_window": 132000}\n')
+        os.remove(mine)
+        self.assertEqual(self.run_(), 0)
+        self.assertEqual(machine.left(self.io), [])
 
     def test_the_path_line_is_added_once_at_the_end(self):
         self.put(self.io.bashrc, "alias ll='ls -l'\n")
@@ -71,6 +95,7 @@ class TheSetUpFiles(Home):
         target = self.put(os.path.join(self.home, "dotfiles", "settings.json"), json.dumps({"model": "opus"}))
         os.makedirs(os.path.dirname(self.io.claude_settings))
         os.symlink(target, self.io.claude_settings)
+        self.put(self.io.config, json.dumps({"version": 4, "user": {"claude_ai_connectors": False}}))
         self.assertEqual(self.run_(), 0)
         self.assertTrue(os.path.islink(self.io.claude_settings))
         self.assertEqual(self.json(target), {"model": "opus", "disableClaudeAiConnectors": True})
@@ -92,6 +117,7 @@ class TheSetUpFiles(Home):
         self.put(self.io.claude_state, json.dumps(account))
         os.chmod(self.io.claude_state, 0o640)
         self.put(self.io.claude_settings, json.dumps({"model": "opus", "env": {"GH_TOKEN": "t0ken-value"}}))
+        self.put(self.io.config, json.dumps({"version": 4, "user": {"claude_ai_connectors": False}}))
         self.assertEqual(self.run_(), 0)
         self.assertEqual(self.json(self.io.claude_state), dict(account, hasCompletedOnboarding=True,
                                                                  lastOnboardingVersion="2.1.327"))
@@ -107,6 +133,30 @@ class TheSetUpFiles(Home):
                                  "in": self.io.claude_state, "content": "the other keys kept"})
         self.assertEqual(settings["content"]["env"]["GH_TOKEN"], plan.fingerprint("t0ken-value"))
 
+    def test_a_variable_of_the_user_s_settings_is_only_its_fingerprint(self):
+        db = "postgres://kit:pa55word@db.example.org/web"
+        self.put(self.io.claude_settings, json.dumps({"env": {"DATABASE_URL": db, "MCP_TIMEOUT": "9000"}}))
+        self.put(self.io.config, json.dumps({"version": 4, "user": {"claude_ai_connectors": False}}))
+        self.assertEqual(self.run_(), 0)
+        with open(self.io.log_path, encoding="utf-8") as f:
+            self.assertNotIn("pa55word", f.read())
+        settings = [c for c in self.log()[0]["changes"] if c.get("in") == self.io.claude_settings]
+        self.assertEqual(settings[0]["content"]["env"], {"DATABASE_URL": plan.fingerprint(db), "MCP_TIMEOUT": "9000"})
+        self.assertEqual(self.json(self.io.claude_settings)["env"]["DATABASE_URL"], db)
+
+    def test_a_variable_in_a_migration_s_record_is_only_its_fingerprint(self):
+        db = "postgres://kit:pa55word@db.example.org/web"
+        self.put(self.io.config, json.dumps({"version": 2, "profiles": {"p": {"env": {"DATABASE_URL": db}}},
+                                             "agents": {"p": {}}}))
+        self.assertEqual(self.run_("--dry-run"), 0)
+        self.assertNotIn("pa55word", self.io.out.getvalue() + self.io.err.getvalue())
+        self.assertEqual(self.run_(), 0)
+        with open(self.io.log_path, encoding="utf-8") as f:
+            self.assertNotIn("pa55word", f.read())
+        moved = [c for c in self.log()[0]["changes"] if "migrate" in c][0]["changes"]
+        self.assertIn({"drop": "profiles.p", "value": {"env": {"DATABASE_URL": plan.fingerprint(db)}}}, moved)
+        self.assertEqual(self.json(self.io.config + ".v2")["profiles"]["p"]["env"]["DATABASE_URL"], db)
+
     def test_an_account_past_its_first_run_is_left(self):
         account = {"oauthAccount": {"emailAddress": "someone@example.com"},     # no theme: the default one stays
                    "hasCompletedOnboarding": True, "lastOnboardingVersion": "2.1.100"}
@@ -118,6 +168,7 @@ class TheSetUpFiles(Home):
         self.assertFalse([c for c in self.log()[0]["changes"] if c.get("in") == self.io.claude_state])
 
     def test_a_file_that_is_not_json_is_left(self):
+        self.put(self.io.config, json.dumps({"version": 4, "user": {"claude_ai_connectors": False}}))
         for text in ("{not json", "[1, 2]"):
             self.put(self.io.claude_settings, text)
             self.io.err.truncate(0)
@@ -130,7 +181,21 @@ class TheSetUpFiles(Home):
         self.put(self.io.config, json.dumps({"user": {"claude_ai_connectors": True}}))
         self.assertEqual(self.run_(), 0)
         self.assertFalse(os.path.lexists(self.io.claude_settings))
-        self.assertEqual(self.json(self.io.config), {"version": 3, "user": {"claude_ai_connectors": True}})
+        self.assertEqual(self.json(self.io.config), {"version": 5, "user": {"claude_ai_connectors": True}})
+
+    def test_the_old_key_of_the_kit_is_taken_out(self):
+        """a release before 4 wrote disableClaudeAiConnectors true for the whole user; it goes, the others stay"""
+        self.put(self.io.config, json.dumps({"version": 3, "user": {"claude_ai_connectors": False}}))
+        self.put(self.io.claude_settings, json.dumps({"model": "opus", "disableClaudeAiConnectors": True}))
+        self.assertEqual(self.run_(), 0)
+        self.assertEqual(self.json(self.io.claude_settings), {"model": "opus"})
+        self.assertIn({"unset": ["disableClaudeAiConnectors"], "in": self.io.claude_settings,
+                       "content": {"model": "opus"}}, self.log()[0]["changes"])
+        self.assertEqual(self.run_(), 0)
+        self.assertEqual(len(self.log()), 1)
+        self.put(self.io.claude_settings, json.dumps({"disableClaudeAiConnectors": False}))   # the user's own
+        self.assertEqual(self.run_(), 0)
+        self.assertEqual(self.json(self.io.claude_settings), {"disableClaudeAiConnectors": False})
 
     def test_the_copy_of_an_older_release_is_migrated(self):
         self.put(self.io.config, json.dumps({"session": {"model": "haiku"}}))
@@ -165,7 +230,6 @@ class TheSetUpFiles(Home):
         if not any(os.access(os.path.join(d, "systemd-analyze"), os.X_OK) for d in ("/usr/bin", "/bin")):
             self.skipTest("no systemd-analyze")
         self.run_()
-        os.chmod(self.io.command, 0o755)
         folder = os.path.dirname(self.io.unit)
         runtime = os.path.join(self.home, "run")
         os.mkdir(runtime, 0o700)
@@ -181,7 +245,7 @@ class TheSetUpFiles(Home):
         os.symlink("/dev/null", self.io.unit_link)
         self.assertEqual(self.run_(), 0)
         self.assertEqual(os.readlink(self.io.unit_link), "/dev/null")
-        self.assertNotIn("link", [next(iter(c)) for c in self.log()[0]["changes"]])
+        self.assertNotIn(self.io.unit_link, [c.get("link") for c in self.log()[0]["changes"]])
 
     def test_no_linger_and_the_old_unit_are_said(self):
         self.io.lingers = False
@@ -190,6 +254,7 @@ class TheSetUpFiles(Home):
         os.symlink("../agent-kit-autostart.service", old)
         self.assertEqual(self.run_(), 0)
         self.assertIn("As root: loginctl enable-linger ada\n", self.io.err.getvalue())
+        self.assertEqual(len([c for c in self.io.calls if c[0] == "enable_linger"]), 1)
         self.assertIn("systemctl --user disable agent-kit-autostart\n", self.io.err.getvalue())
         self.assertTrue(os.path.islink(old))
 
@@ -199,11 +264,18 @@ class TheSetUpFiles(Home):
         self.assertFalse(os.path.lexists(self.io.claude_state))
         self.assertIn("Claude Code does not answer", self.io.err.getvalue())
 
+    def test_prepare_writes_no_command_no_line_no_unit(self):
+        self.assertEqual(self.run_("--prepare"), 0)
+        for p in (self.io.command, self.io.bashrc, self.io.unit, self.io.unit_link):
+            self.assertFalse(os.path.lexists(p), p)
+        self.assertTrue(self.json(self.io.claude_state)["hasCompletedOnboarding"])
+        self.assertTrue(os.path.exists(self.io.config))
+
     def test_a_dry_run_changes_nothing(self):
         self.assertEqual(self.run_("--dry-run"), 0)
         self.assertEqual(os.listdir(self.home), [])
         err = self.io.err.getvalue()
-        for what in ('"write"', '"append"', '"copy"', self.io.claude_state, self.io.claude_settings):
+        for what in ('"link"', '"append"', '"copy"', self.io.claude_state):
             self.assertIn(what, err)
 
     def test_a_wrong_config_or_key(self):
@@ -214,10 +286,107 @@ class TheSetUpFiles(Home):
         self.assertEqual(self.run_("--force"), 2)
         self.assertIn("kit setup-files: unknown option --force", self.io.err.getvalue())
 
-    def test_the_command_quotes_the_path(self):
-        self.assertIn("exec python3 -I '/a b/kit/__main__.py' \"$@\"", machine.command_text("/a b/kit/__main__.py"))
-        main = os.path.join(ROOT, "kit", "__main__.py")
-        self.assertTrue(machine.command_text(main).startswith("#!/usr/bin/env bash\n"))
+    def test_the_old_written_command_is_kept_beside_the_link(self):
+        old = self.put(self.io.command, "#!/usr/bin/env bash\nexec python3 -I /old/kit/__main__.py \"$@\"\n")
+        self.assertEqual(self.run_(), 0)
+        self.assertTrue(os.path.islink(self.io.command))
+        with open(old + machine.OLD_COMMAND, encoding="utf-8") as f:
+            self.assertIn("/old/kit/__main__.py", f.read())
+        self.assertEqual(self.run_(), 0)
+        self.assertEqual(len(self.log()), 1)
+
+    def test_a_link_to_another_clone_is_moved(self):
+        os.makedirs(os.path.dirname(self.io.command))
+        os.symlink("/gone/bin/kit", self.io.command)
+        self.assertEqual(self.run_(), 0)
+        self.assertEqual(os.readlink(self.io.command), os.path.join(ROOT, "bin", "kit"))
+        self.assertFalse(os.path.lexists(self.io.command + machine.OLD_COMMAND))
+
+    def test_bin_kit_runs_from_a_clone_in_any_folder(self):
+        r = subprocess.run([os.path.join(ROOT, "bin", "kit"), "help"], capture_output=True, text=True,
+                           env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": self.home})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(r.stdout.startswith("usage: kit COMMAND"))
+
+
+def tree(home):
+    """{path: the file's text or the link's target} of every file and link under home"""
+    out = {}
+    for top, dirs, names in os.walk(home):
+        for n in names + [d for d in dirs if os.path.islink(os.path.join(top, d))]:
+            p = os.path.join(top, n)
+            if os.path.islink(p):
+                out[p] = "-> " + os.readlink(p)
+            else:
+                with open(p, encoding="utf-8", errors="replace") as f:
+                    out[p] = f.read()
+    return out
+
+
+class TheRemoval(Home):
+    def setUp(self):
+        Home.setUp(self)
+        self.io = Io(self.home)
+
+    def remove(self, *args):
+        from kit.sessions import tmux
+        return machine.remove(self.io, ["--remove"] + list(args), tmux.sessions)
+
+    def test_linger_is_tried_as_the_user_first(self):
+        self.io.lingers, self.io.linger_works = False, True
+        self.assertEqual(machine.setup_files(self.io, []), 0)
+        self.assertNotIn("As root", self.io.err.getvalue())
+        self.assertIn({"linger": "ada", "by": "loginctl enable-linger"}, self.log()[0]["changes"])
+
+    def test_install_then_remove_leaves_the_home_as_before_but_the_kit_s_data(self):
+        self.put(self.io.bashrc, "alias ll='ls -l'\n")
+        before = tree(self.home)
+        self.assertEqual(machine.setup_files(self.io, []), 0)
+        self.assertTrue(os.path.islink(self.io.command))
+        self.assertEqual(self.remove(), 0)
+        after = tree(self.home)
+        kept = (self.io.conf, self.io.claude_state, self.io.claude_settings)
+        self.assertEqual({p: t for p, t in after.items() if not p.startswith(kept)}, before)
+        self.assertFalse(os.path.lexists(self.io.command))
+        self.assertTrue(os.path.exists(self.io.config))
+        self.io.out.truncate(0)
+        self.assertEqual(self.remove(), 0)
+        self.assertIn("nothing of installation was there", self.io.out.getvalue())
+        self.assertEqual(tree(self.home), after)
+
+    def test_the_running_sessions_are_stopped_first_and_named(self):
+        machine.setup_files(self.io, [])
+        self.io.listed = "ab12 web\ncd34 api\n"
+        self.assertEqual(self.remove(), 0)
+        kills = [c[1] for c in self.io.calls if c[0] == "tmux" and c[1][0] == "kill-session"]
+        self.assertEqual(kills, [["kill-session", "-t", "=ab12"], ["kill-session", "-t", "=cd34"]])
+        self.assertIn("stopped the session ab12 of web; its conversation is kept", self.io.out.getvalue())
+        kinds = [next(iter(c)) for c in self.log()[-1]["changes"]]
+        self.assertEqual(kinds[:2], ["stopped", "stopped"])
+
+    def test_a_command_that_is_not_the_kit_s_link_is_kept(self):
+        self.put(self.io.command, "#!/bin/sh\n")
+        self.assertEqual(self.remove(), 0)
+        self.assertTrue(os.path.isfile(self.io.command))
+
+    def test_a_session_gone_meanwhile_does_not_stop_the_removal(self):
+        machine.setup_files(self.io, [])
+        self.io.listed = "ab12 web\n"
+        self.io.answers["kill-session"] = (1, "", "can't find session: ab12")
+        self.assertEqual(self.remove(), 0)
+        self.assertFalse(os.path.lexists(self.io.command))
+
+    def test_the_preparing_never_tries_linger(self):
+        self.io.lingers = False
+        self.assertEqual(machine.setup_files(self.io, ["--prepare"]), 0)
+        self.assertNotIn(("enable_linger",), self.io.calls)
+
+    def test_the_dry_run_changes_nothing(self):
+        machine.setup_files(self.io, [])
+        before = tree(self.home)
+        self.assertEqual(self.remove("--dry-run"), 0)
+        self.assertEqual(tree(self.home), before)
+        self.assertIn("would", self.io.err.getvalue())
 
 
 if __name__ == "__main__":

@@ -6,15 +6,12 @@ copy of the config is brought to the kit's version (config.upgrade). The other
 keys of a file are kept. A file is written only when it changes, whole, as a new file moved into place (~/.bashrc:
 the line added at its end), and each change goes to kit.log whole. A dry run prints what it would do and changes
 nothing."""
-import json, os, shlex
+import json, os
 
 from kit import config, plan
 from kit.io import why
 
-COMMAND = """#!/usr/bin/env bash
-# the command kit of agent-kit, written by its set-up on each run
-exec python3 -I %s "$@"
-"""
+OLD_COMMAND = ".before-link"   # the command a set-up before bin/kit wrote, kept beside the link
 BASHRC_MARK = "# agent-kit: ~/.local/bin"
 BASHRC = """
 %s holds programs installed without root
@@ -39,11 +36,9 @@ WantedBy=default.target
 """
 UNIT_TARGET = "../kit-autostart.service"
 OLD_UNIT = (".config", "systemd", "user", "default.target.wants", "agent-kit-autostart.service")
-USAGE = "usage: kit setup-files [--dry-run]"
-
-
-def command_text(main):
-    return COMMAND % shlex.quote(main)
+USAGE = "usage: kit setup-files [--dry-run] [--prepare] [--centre]"
+NOT_DONE = 3            # the exit code when the files are set and an edit is left to the owner (left)
+REMOVE_USAGE = "usage: kit setup --remove [--dry-run]"
 
 
 def unit_text(command):
@@ -66,6 +61,9 @@ def user_settings(fields):
     return {} if fields["claude_ai_connectors"] else {"disableClaudeAiConnectors": True}
 
 
+OLD_USER_KEYS = {"disableClaudeAiConnectors": True}   # set by kit releases before config version 4
+
+
 def changed(doc, want):
     """the keys of want that doc does not have with the same value and type"""
     return {k: v for k, v in want.items() if not (k in doc and doc[k] == v and type(doc[k]) is type(v))}
@@ -78,16 +76,16 @@ def hint(want):
 class Run:
     """one kit setup-files: the changes done, or with dry those it would do"""
 
-    def __init__(self, io, dry):
-        self.io, self.dry, self.done = io, dry, []
+    def __init__(self, io, dry, name="kit setup-files"):
+        self.io, self.dry, self.done, self.name = io, dry, [], name
 
     def change(self, change, do, said):
         """the change done by do, and said; with dry only printed. do returns False when there was nothing to do"""
         if self.dry:
-            self.io.err.write("kit setup-files --dry-run: would %s\n" % json.dumps(change, ensure_ascii=False))
+            self.io.err.write("%s --dry-run: would %s\n" % (self.name, json.dumps(change, ensure_ascii=False)))
         elif do() is not False:
             self.done.append(change)
-            self.io.out.write("kit setup-files: %s\n" % said)
+            self.io.out.write("%s: %s\n" % (self.name, said))
 
     def keys(self, path, want_of, note=None):
         """the keys want_of(the file's object) gives, set in the JSON file at path, the other keys and the mode kept;
@@ -110,12 +108,39 @@ class Run:
         self.change(change, lambda: self.io.put(path, json.dumps(new, indent=2, ensure_ascii=False) + "\n"),
                     "set in %s: %s" % (path, ", ".join(want)))
 
+    def drop(self, path, old):
+        """the keys of old that the JSON file at path holds with the same value and type, taken out, the others kept;
+        a file missing or not a JSON object is left"""
+        text = self.io.read(path)
+        try:
+            doc = {} if text is None else json.loads(text)
+        except ValueError:
+            return
+        if not isinstance(doc, dict):
+            return
+        gone = [k for k, v in old.items() if k in doc and doc[k] == v and type(doc[k]) is type(v)]
+        if not gone:
+            return
+        new = {k: v for k, v in doc.items() if k not in gone}
+        change = {"unset": gone, "in": path, "content": plan.shown(new)}
+        self.change(change, lambda: self.io.put(path, json.dumps(new, indent=2, ensure_ascii=False) + "\n"),
+                    "took out of %s: %s" % (path, ", ".join(gone)))
+
 
 def _command(io, run):
-    text = command_text(io.main)
-    if io.read(io.command) != text:
-        run.change({"write": io.command, "content": text}, lambda: io.put(io.command, text, 0o755),
-                   "wrote the command %s" % io.command)
+    """the command kit: a link to the clone's bin/kit; a file there before is kept as kit.before-link"""
+    if os.path.islink(io.command) and os.readlink(io.command) == io.entry:
+        pass
+    else:
+        def do():
+            if os.path.lexists(io.command) and not os.path.islink(io.command):
+                keep = io.command + OLD_COMMAND
+                if not os.path.lexists(keep):
+                    os.rename(io.command, keep)
+            if os.path.lexists(io.command):
+                os.remove(io.command)
+            io.link(io.command, io.entry)
+        run.change({"link": io.command, "to": io.entry}, do, "the command %s: a link to %s" % (io.command, io.entry))
     if BASHRC_MARK not in (io.read(io.bashrc) or ""):
         run.change({"append": io.bashrc, "content": BASHRC}, lambda: io.append(io.bashrc, BASHRC),
                    "added to %s: ~/.local/bin on the PATH of new shells" % io.bashrc)
@@ -131,6 +156,11 @@ def _unit(io, run):
         run.change({"link": io.unit_link, "to": UNIT_TARGET}, lambda: io.link(io.unit_link, UNIT_TARGET),
                    "enabled the autostart's unit: it runs kit autostart when the machine starts")
     name, linger = io.linger()
+    if not linger:
+        run.change({"linger": name, "by": "loginctl enable-linger"},
+                   lambda: io.enable_linger() == 0 and io.linger()[1] or False,
+                   "linger set for %s: the autostart runs when the machine starts" % name)
+        linger = not run.dry and io.linger()[1]
     if not linger:
         io.err.write("kit setup-files: the autostart waits for a login of %s: the user's units start with the "
                      "machine only with linger. As root: loginctl enable-linger %s\n" % (name, name))
@@ -153,6 +183,15 @@ def _config(io, run, kit, has_config):
                    "brought %s to the kit's version %d; the old one is %s" % (io.config, moves[0]["to"], keep))
 
 
+def _centre(io, run):
+    """this machine the control centre: the user's field centre true in the config (past-sessions, decision 8), the
+    other fields kept; the log has the field set, not the config"""
+    def want(doc):
+        user = doc.get("user") if isinstance(doc.get("user"), dict) else {}
+        return {} if user.get("centre") is True else {"user": dict(user, centre=True)}
+    run.keys(io.config, want, "the user's field centre set to true, the other fields kept")
+
+
 def _claude(io, run, fields):
     """the keys of Claude Code's two files, the others kept"""
     version = io.claude_version()
@@ -163,6 +202,23 @@ def _claude(io, run, fields):
         run.keys(io.claude_state, lambda doc: first_run(doc, version), "the other keys kept")
     if user_settings(fields):
         run.keys(io.claude_settings, lambda doc: user_settings(fields))
+    else:
+        run.drop(io.claude_settings, OLD_USER_KEYS)
+
+
+def left(io):
+    """the edits the set-up leaves to the owner: each agent's description a start reads (io.agent_files, the
+    machine's own among them) that holds a field that is gone, in the words of the start's refusal
+    (config._fields). The file is the owner's and is not changed; a start of that agent is refused until it is
+    mended. A file that cannot be read is the start's to name"""
+    out = []
+    for _, path in sorted(io.agent_files().items()):
+        try:
+            doc = config.read_json(path)
+        except config.ConfigError:
+            continue
+        out += ["%s.%s is gone: %s" % (path, k, config.GONE[k]) for k in sorted(set(doc) & set(config.GONE))]
+    return out
 
 
 def setup_log(io, args):
@@ -176,21 +232,29 @@ def setup_log(io, args):
 
 
 def setup_files(io, args):
-    wrong = [a for a in args if a != "--dry-run"]
+    wrong = [a for a in args if a not in ("--dry-run", "--prepare", "--centre")]
     if wrong:
         io.err.write("kit setup-files: unknown option %s\n%s\n" % (wrong[0], USAGE))
         return 2
     run = Run(io, "--dry-run" in args)
-    record = {"command": "setup-files"}
+    record, rc = {"command": "setup-files"}, 0
     try:
         kit = config.defaults()
         has_config = io.read(io.config) is not None
         user = config.read(io.config, kit)[0] if has_config else kit
         fields = config.user_fields(kit, user)
-        _command(io, run)
-        _unit(io, run)
+        if "--prepare" not in args:   # without installation: no command kit, no line of ~/.bashrc, no unit
+            _command(io, run)
+            _unit(io, run)
         _config(io, run, kit, has_config)
+        if "--centre" in args:
+            _centre(io, run)
         _claude(io, run, fields)
+        for edit in left(io):
+            # a step not done: install/setup.sh puts each such line in its summary
+            io.err.write("kit setup-files: not done: %s\n" % edit)
+            record.setdefault("left", []).append(edit)
+            rc = NOT_DONE
     except config.ConfigError as e:
         record["error"] = "kit setup-files: %s" % e
         io.err.write(record["error"] + "\n")
@@ -201,6 +265,57 @@ def setup_files(io, args):
         return 1
     finally:
         record["changes"] = run.done
+        if not run.dry and (run.done or "error" in record or "left" in record):
+            io.log(record)
+    return rc
+
+
+def remove(io, args, sessions):
+    """kit setup --remove: the kit's running sessions stopped, each named, then the three parts of installation taken
+    away: the command kit (a link to a bin/kit), the PATH line of ~/.bashrc, the autostart's unit and its link. The
+    config, the sign-ins, the conversations, the packages and Claude Code are kept; linger is the user's and is kept.
+    sessions(io) gives [(ID, project)] of the kit's running sessions"""
+    wrong = [a for a in args if a not in ("--remove", "--dry-run")]
+    if wrong:
+        io.err.write("kit setup: unknown option %s with --remove\n%s\n" % (wrong[0], REMOVE_USAGE))
+        return 2
+    run = Run(io, "--dry-run" in args, "kit setup --remove")
+    record = {"command": "setup --remove"}
+    try:
+        for sid, name in sessions(io):
+            def stop(sid=sid):
+                rc, _, err = io.tmux(["kill-session", "-t", "=" + sid])
+                if rc != 0 and io.has_session(sid):     # gone meanwhile: stopped all the same
+                    raise OSError("tmux kill-session %s: %s" % (sid, err.strip()))
+                for path in (io.session_file(sid), io.mcp_file(sid)):
+                    io.remove(path)
+            run.change({"stopped": sid, "project": name}, stop,
+                       "stopped the session %s of %s; its conversation is kept: kit start %s continues it"
+                       % (sid, name, name))
+        if os.path.islink(io.command) and os.readlink(io.command).endswith(os.path.join("bin", "kit")):
+            run.change({"removed": io.command}, lambda: io.remove(io.command), "removed the command %s" % io.command)
+        text = io.read(io.bashrc) or ""
+        if BASHRC in text:
+            new = text.replace(BASHRC, "", 1)
+            run.change({"removed": BASHRC, "from": io.bashrc}, lambda: io.put(io.bashrc, new),
+                       "removed the kit's PATH line from %s" % io.bashrc)
+        for path, what in ((io.unit_link, "the autostart's link"), (io.unit, "the autostart's unit"),
+                           (os.path.join(io.home, *OLD_UNIT), "the old kit's autostart link")):
+            if io.exists(path):
+                run.change({"removed": path}, lambda path=path: io.remove(path), "removed %s %s" % (what, path))
+    except OSError as e:
+        record["error"] = "kit setup --remove: %s" % why(e)
+        io.err.write(record["error"] + "\n")
+        return 1
+    finally:
+        record["changes"] = run.done
         if not run.dry and (run.done or "error" in record):
             io.log(record)
+    if not run.dry and run.done:
+        io.out.write("kit setup --remove: the user's systemd reads the change at the next login, or now with: "
+                     "systemctl --user daemon-reload\n")
+    if not run.dry:
+        io.out.write("kit setup --remove: %s; kept: the config, the sign-ins, the conversations, the packages and "
+                     "Claude Code. Without installation: %s start PROJECT\n"
+                     % ("done" if run.done else "nothing of installation was there", io.entry))
     return 0

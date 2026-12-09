@@ -16,6 +16,9 @@
 #   7. the start, last, as it may open the session on this terminal: kit start PROJECT with the start's keys; it
 #      clones owner/name when its folder is missing. A project is asked for, on a terminal, only when GitHub is signed
 #      in and the projects' folder has none yet
+# --prepare: what a start without installation needs (kit start runs it when the machine is not ready): no update,
+# no start, no GitHub (a start asks for it only to clone), no old plugins, and setup-files --prepare (no command kit,
+# no line of ~/.bashrc, no unit); exit 1 when something was not done.
 # Each change of a step goes to kit.log (kit setup-log), a key only as its fingerprint.
 # --dry-run changes nothing: the steps say what they would do, and kit start --dry-run prints the session's plan.
 # Exit: 2 for a wrong key; 1 as root, or when the set-up cannot go on (a package, Claude Code); else the start's
@@ -126,6 +129,8 @@ else
   done
 fi
 
+GHOK=1
+if [ "$PREP" = 0 ]; then
 # 3. GitHub for the agent's work: the App itself when its key is on the machine, else a sign-in to the agent's GitHub
 # App, so the agent reaches only the repositories the App is installed on, with no more rights than the person who
 # signs in. It never stops the set-up: without a sign-in, the clone is skipped
@@ -200,6 +205,7 @@ else
     gh auth setup-git; [ -n "$had" ] || changed "git signs in to GitHub by gh (gh auth setup-git)"
   else no "GitHub not signed in; the set-up goes on without it. Sign in later: run gh auth login in another terminal, then setup.sh again."; fi
 fi
+fi
 
 # 4. Claude Code: installed when missing, after a check of the free space; it updates itself
 say "Claude Code"
@@ -211,10 +217,19 @@ else { echo "setup.sh: the set-up cannot go on without Claude Code" >&2; exit 1;
 # 5. the kit's files: the command kit, the PATH line of ~/.bashrc, the first config, the marks of Claude Code's first
 # run and the user's fields in Claude Code's settings (kit/machine.py); each change goes to kit.log
 say "The kit's files"
-D=(); [ "$DRY" = 0 ] || D=(--dry-run)
+D=(); [ "$DRY" = 0 ] || D=(--dry-run); [ "$PREP" = 0 ] || D+=(--prepare); [ "$CENTRE" = 0 ] || D+=(--centre)
 out=$(python3 -I "$KIT/kit/__main__.py" setup-files "${D[@]+"${D[@]}"}" 2>&1); rc=$?
 [ -z "$out" ] || printf '%s\n' "$out" | sed 's/^/    /'
-if [ "$rc" = 0 ]; then ok "the command kit: $HOME/.local/bin/kit"; else no "the kit's files: kit setup-files failed (exit $rc)"; fi
+# 3: the files are set, and an edit is left to the owner (a description of the machine's own with a field that is
+# gone): a step not done, but not for --prepare, whose exit would stop a start that does not need that file
+if [ "$rc" = 3 ]; then
+  f=no; [ "$PREP" = 0 ] || f=info
+  while IFS= read -r l; do "$f" "$l"; done < <(printf '%s\n' "$out" | sed -n 's/^kit setup-files: not done: //p')
+  rc=0
+fi
+if [ "$rc" != 0 ]; then no "the kit's files: kit setup-files failed (exit $rc)"
+elif [ "$PREP" = 1 ]; then ok "the kit's files (no command kit: not installed)"
+elif true; then ok "the command kit: $HOME/.local/bin/kit"; else no "the kit's files: kit setup-files failed (exit $rc)"; fi
 
 # the plugins and the marketplace agent-kit that the old kit installed in Claude Code (the kit gives its plugins by
 # --plugin-dir now): named, and removed only with --remove-old-plugins, by Claude Code's own commands
@@ -225,7 +240,7 @@ for p in json.load(sys.stdin):
 OLDM=$(claude plugin marketplace list --json 2>/dev/null | python3 -I -c '
 import json, sys
 print("".join("agent-kit" for m in json.load(sys.stdin) if m.get("name") == "agent-kit"))' 2>/dev/null || true)
-if [ -z "$OLD$OLDM" ]; then :
+if [ -z "$OLD$OLDM" ] || [ "$PREP" = 1 ]; then :
 elif [ "$OLDPLUG" = 0 ]; then
   info "the old kit's plugins are in Claude Code: $(printf '%s' "${OLD:-the marketplace agent-kit}" | paste -sd, -)"
   info "remove them when no session of the old kit runs: --remove-old-plugins"
@@ -245,7 +260,10 @@ fi
 
 # 6. the Claude sign-in, without waiting, and the summary
 say "Claude"
-if claude auth status >/dev/null 2>&1; then ok "signed in"; else no "Sign in to Claude: run claude auth login"; fi
+if claude auth status >/dev/null 2>&1; then ok "signed in"
+elif [ "$PREP" = 1 ] && [ "$DRY" = 0 ] && has_tty && claude auth login < /dev/tty > /dev/tty 2>&1 && claude auth status >/dev/null 2>&1; then
+  ok "signed in"; changed "Claude signed in"
+else no "Sign in to Claude: run claude auth login"; fi
 say "Summary"
 if [ -s "$AGENT_KIT_RESULTS" ]; then echo "not done:"; sed 's/^/  ✗ /' "$AGENT_KIT_RESULTS"; else ok "all done"; fi
 
@@ -257,6 +275,7 @@ if [ "$START" = 1 ] && [ -z "$PROJECT" ] && [ "$GHOK" = 1 ] && [ "$DRY" = 0 ] &&
   PROJECT=$(gh_name "$(ask "Repository to work on (owner/name or a link; Enter: none)")")
 fi
 RC=0
+if [ "$PREP" = 1 ]; then [ -s "$AGENT_KIT_RESULTS" ] && RC=1; exit "$RC"; fi
 if [ "$START" = 0 ]; then say "Set up; not started (--no-start)"
 elif [ -z "$PROJECT" ]; then say "Set up; no project named"; info "start one: kit start PROJECT, or kit start owner/name to clone it"
 else

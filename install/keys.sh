@@ -8,9 +8,10 @@
 MODELS="opus sonnet haiku fable"
 EFFORTS="low medium high xhigh max"
 EDITOR="--code-server --vscode"
-PARKED="--label --save --no-dashboard --clear -n --reset --role --addon --model --effort --sub-model --sub-effort --subagents --tools --env --env-clear --cli --centre"
+PARKED="--label --save --no-dashboard --clear -n --reset --role --addon --model --effort --sub-model --sub-effort --subagents --tools --env --env-clear --cli"
 ROLES_ADDONS="--qa --bare --design --development --toolsmith --fullstack --universal --gstack --playwright-cli --chrome-devtools-mcp --openspec --langfuse"
 WINDOW_MAX=99999999                       # kit/config.py WINDOW_MAX
+COMPACT_MIN=100000                        # kit/config.py COMPACT_MIN
 WORD='^[A-Za-z0-9._:/-]+$'                # kit/config.py WORD: a plugin's name
 NAME='^[A-Za-z0-9_][A-Za-z0-9._-]*$'      # kit/config.py NAME: a project's name
 # the set-up keys of the old kit, parked with their parts (--reset and --no-dashboard are in PARKED)
@@ -19,24 +20,25 @@ SETUP_PARKED="--install --here --dir --rc --nots --hq --no-autostart --no-code-s
 key_error() { echo "setup.sh: $*" >&2; exit 2; }
 in_list() { case " $2 " in *" $1 "*) return 0 ;; esac; return 1; }
 
-# window KEY VALUE: a number of tokens (132k or 132000) up to WINDOW_MAX, or default
+# window KEY VALUE: a number of tokens (132k or 132000) from COMPACT_MIN to WINDOW_MAX, or default
 window() {
   local n key=$1
   shift
   [ "$1" = default ] && return 0
   if [[ $1 =~ ^([1-9][0-9]{0,7})([kK]?)$ ]]; then
     n=${BASH_REMATCH[1]}; [ -z "${BASH_REMATCH[2]}" ] || n=$((n * 1000))
-    [ "$n" -le "$WINDOW_MAX" ] && return 0
+    [ "$n" -ge "$COMPACT_MIN" ] && [ "$n" -le "$WINDOW_MAX" ] && return 0
   fi
-  key_error "$key $1: a number of tokens, like 132k or 132000, up to $WINDOW_MAX, or default"
+  key_error "$key $1: a number of tokens from $COMPACT_MIN to $WINDOW_MAX, like 132k or 132000, or default"
 }
 
 # read_keys ARGS: sets PROJECT (the project, or owner/name with a link made owner/name; "" with none), START (0 with
-# --no-start), NOUPD (1 with --no-update), DRY (1 with --dry-run), OLDPLUG (1 with --remove-old-plugins), HELP (1
+# --no-start), NOUPD (1 with --no-update), DRY (1 with --dry-run), OLDPLUG (1 with --remove-old-plugins), CENTRE (1
+# with --centre: this machine is the control centre), HELP (1
 # with --help or -h) and KEYS (the start's keys, for kit start, --dry-run with them). A wrong key exits 2 with a
 # message that names it. A project's name is checked by kit start
 read_keys() {
-  PROJECT="" START=1 NOUPD=0 DRY=0 HELP=0 OLDPLUG=0 APPID="" APPKEY="" KEYS=()
+  PROJECT="" START=1 NOUPD=0 DRY=0 HELP=0 OLDPLUG=0 PREP=0 CENTRE=0 APPID="" APPKEY="" KEYS=()
   case "${1:-}" in
     status|stop|list|agent) key_error "$1: no longer a command of setup.sh: kit list shows the sessions, kit kill ID stops one" ;;
   esac
@@ -47,10 +49,13 @@ read_keys() {
       --help|-h) HELP=1 ;;
       --no-start) START=0 ;;
       --no-update) NOUPD=1 ;;
+      --prepare) PREP=1 START=0 NOUPD=1 ;;
       --remove-old-plugins) OLDPLUG=1 ;;
+      --centre) CENTRE=1 ;;   # the set-up's own key; kit start says it is gone from there
       --dry-run) DRY=1; KEYS+=("$a") ;;
       --new) KEYS+=("$a") ;;
       --eco | --profile) key_error "$a is gone; an agent in its place: --agent NAME" ;;
+      --window) key_error "$a is gone; --compact N in its place: the size the session compacts at" ;;
       --app-client-id)
         { [ $# -gt 0 ] && [[ $1 =~ ^[A-Za-z0-9.]+$ ]]; } \
           || key_error "--app-client-id needs the Client ID of your GitHub App"
@@ -62,7 +67,7 @@ read_keys() {
       --repo)
         { [ $# -gt 0 ] && [ -n "$1" ] && [ "${1#-}" = "$1" ]; } || key_error "--repo needs a repository: owner/name or a link"
         project "$(gh_name "$1")"; shift ;;
-      --window | --compact)
+      --compact)
         [ $# -gt 0 ] || key_error "$a needs a value: a number of tokens, like 132k or 132000, or default"
         window "$a" "$1"; KEYS+=("$a" "$1"); shift ;;
       --agent)
@@ -107,14 +112,16 @@ usage: setup.sh [PROJECT | owner/name] [KEYS]   set the machine up, then start a
                  sign-in is then a code for that App. With none the sign-in is your own, by gh auth login
   --app-key FILE advanced: the App's private key: checked against GitHub and copied to
                  ~/.config/agent-kit/app-key.pem, so the agent acts as the App itself
+  --centre       this machine is the control centre: kit list and kit start show the sessions of its hosts too
+                 (the config's "user": {"centre": true}; false again by hand)
   --remove-old-plugins   remove the plugins and the marketplace agent-kit that the old kit installed in Claude
                  Code; a session of the old kit that still runs loses them
   --dry-run      change nothing: each step says what it would do, and kit start prints the session's plan
   --opus --sonnet --haiku --fable          the session's model, for this session only
   --low --medium --high --xhigh --max      the session's effort, for this session only
-  --window N|default                       the context window, like 132k or 132000
-  --compact N|default                      the size the session compacts at, in place of the context window
-  --agent NAME                             the session's agent (its role): dev, dev-eco, design, qa, spec, toolsmith
+  --compact N|default                      the size the session compacts at, like 200k or 200000; 100k at least
+  --agent NAME                             the session's agent (its role): dev, dev-eco, dev-haiku, design, qa, spec, toolsmith,
+                                           trader, tutor
   --plugin NAME                            one more plugin for this session
   --new                                    begin a new conversation, not the last one of the folder
 The sessions: kit list, kit attach ID, kit kill ID; kit help says the rest.

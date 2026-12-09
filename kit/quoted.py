@@ -87,9 +87,9 @@ def parse_q(text):
     if has:
         words.append("".join(cur))
     out = {}
-    for w in words:
+    for n, w in enumerate(words, 1):
         k, eq, v = w.partition("=")
         if not eq or not config.ENV_NAME.fullmatch(k):
-            raise ValueError("%r is not KEY=VALUE" % w)
+            raise ValueError("word %d is not KEY=VALUE" % n)      # the word is not shown: it may hold a key
         out[k] = v
     return out

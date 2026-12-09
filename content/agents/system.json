@@ -1,0 +1,40 @@
+{
+  "system_prompt": "system.md",
+  "builtin_plugins_off": [
+    "cc-plugin-easel"
+  ],
+  "tools": [
+    "AskUserQuestion"
+  ],
+  "mcp_servers": {
+    "kit": {
+      "type": "http",
+      "url": "http://127.0.0.1:8766/mcp",
+      "headers": {
+        "X-Agent-Kit-Session": "${AGENT_KIT_SESSION:-}"
+      },
+      "headersHelper": "cat ~/.config/agent-kit/centre/system-headers.json",
+      "alwaysLoad": true
+    }
+  },
+  "mcp_strict": true,
+  "project_config": false,
+  "remote_control": true,
+  "claude_ai_connectors": false,
+  "claude_ai_plugins": false,
+  "ask_first": [
+    "mcp__kit__say",
+    "mcp__kit__task_add",
+    "mcp__kit__task_answer",
+    "mcp__kit__start",
+    "mcp__kit__stop",
+    "mcp__kit__restart",
+    "mcp__kit__task_give",
+    "mcp__kit__task_run",
+    "mcp__kit__task_drop"
+  ],
+  "compact_window": {
+    "haiku": 133000,
+    "*": 256000
+  }
+}

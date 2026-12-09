@@ -8,7 +8,8 @@
     "Write",
     "Skill",
     "Agent",
-    "ToolSearch"
+    "ToolSearch",
+    "SubscribePR"
   ],
-  "context_window": 133000
+  "compact_window": 133000
 }

@@ -4,48 +4,52 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Control centre</title>
 <style>
-/* the look of the kit's design (the change control-panel): dark, a grid behind, square panels with two marked
-   corners, one accent a part. No font is loaded: the policy of the page allows none from outside */
+/* the look of design/DESIGN.md: a control room at night, dark only, square, quiet. Pastel accents that mean a state
+   or a part; no grid, no marked corners, no glow. No font is loaded: the policy of the page allows none from outside */
 :root { color-scheme: dark; --bg:#0A0C0F; --card:#11141A; --card2:#161A21; --fg:#EDF1F6; --dim:#97A1B0; --line:#2A303A;
-  --chip:#ffffff12; --cy:#22E3FF; --mg:#FF4FD8; --lm:#B6FF3C; --am:#FFB627; --vi:#9B8CFF; --rd:#FF6B6B;
-  --accent:var(--cy); --ok:var(--lm); --warn:var(--am); --hot:var(--rd); --c:var(--cy);
+  --chip:#ffffff12; --cy:#8FD3E8; --mg:#E8A3D6; --lm:#C3E29A; --am:#F0C987; --vi:#B5ACEB; --rd:#EE9A9A;
+  --accent:var(--cy); --ok:var(--lm); --warn:var(--am); --hot:var(--rd);
   --sans:Inter, system-ui, sans-serif; --head:"Space Grotesk", Inter, system-ui, sans-serif;
   --mono:"JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
 * { box-sizing: border-box; }
-body { margin:0; color:var(--fg); font:14px/1.5 var(--sans); overflow-x:hidden; background-color:var(--bg);
-  background-image:linear-gradient(#ffffff08 1px, transparent 1px), linear-gradient(90deg, #ffffff08 1px, transparent 1px);
-  background-size:32px 32px; }
-a { color:var(--cy); } a:hover { color:#8CF1FF; }
-header { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding:14px 24px; background:#0D1014;
-  border-bottom:1px solid var(--line); position:relative; overflow:hidden; }
-header::after { content:""; position:absolute; left:0; right:0; bottom:0; height:1px;
-  background:linear-gradient(90deg, transparent, var(--cy), var(--mg), transparent); animation:scan 5s linear infinite; }
-header svg { flex:none; filter:drop-shadow(0 0 6px var(--cy)); }
+body { margin:0; color:var(--fg); font:15px/1.5 var(--sans); overflow-x:hidden; background-color:var(--bg); background-attachment:fixed;
+  background-image:linear-gradient(118deg, #0A0C0F 0%, #10141A 9%, #090B0E 19%, #0E1117 31%, #08090C 44%, #11151B 58%, #0A0C0F 70%, #0F1318 83%, #090B0D 100%); }
+a { color:var(--cy); } a:hover { color:#B9E4F1; }
+/* the menu at the left, the page at its right; on a phone the menu is a row over the page */
+.shell { display:grid; grid-template-columns:232px minmax(0, 1fr); min-height:100vh; }
+#menu { border-right:1px solid var(--line); padding:20px 0; display:flex; flex-direction:column; gap:2px; background:#0D1014; min-width:0; }
+#menu .brand { display:grid; gap:2px; padding:0 16px 14px; } #menu .brand h1 { font-size:20px; }
+#menu .brand small { font:12px var(--mono); color:#97A1B080; }
+.lbl { font:600 12px/1.3 var(--mono); letter-spacing:.14em; text-transform:uppercase; color:var(--dim); }
+#menu .lbl { margin:8px 0 4px; padding:0 16px; }
+#menu a { display:flex; align-items:center; min-height:44px; padding:0 16px; color:var(--dim); text-decoration:none; border-left:2px solid transparent; }
+#menu a:hover { color:var(--fg); }
+#menu a[aria-current="page"] { color:var(--fg); border-left-color:var(--vi); background:var(--card2); }
+.topbar { margin:0; padding:28px 28px 0; font:500 14px var(--head); color:#808996; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.topbar b { color:var(--fg); font-weight:700; }
+/* one page at a time: a part of main shows on the page it names */
+body[data-page="projects"] main [data-page]:not([data-page="projects"]),
+body[data-page="hosts"] main [data-page]:not([data-page="hosts"]), body[data-page="machines"] main [data-page]:not([data-page="machines"]),
+body[data-page="analytics"] main [data-page]:not([data-page="analytics"]), body[data-page="settings"] main [data-page]:not([data-page="settings"]) { display:none !important; }
+body[data-page="settings"] main #by-machine { display:grid !important; }
+body[data-page="projects"] main #by-machine, body[data-page="hosts"] main #by-machine, body[data-page="analytics"] main #by-machine, body:not([data-page="machines"]) main #by-group { display:none !important; }
 h1, h2, h3 { font-family:var(--head); margin:0; letter-spacing:.01em; }
-h1 { font-size:18px; text-transform:uppercase; } h2 { font-size:17px; } h3 { font-size:15px; }
-header small, .head small, #stamp { font:600 11px/1.3 var(--mono); letter-spacing:.12em; text-transform:uppercase; }
+h1 { font-size:18px; } h2 { font-size:17px; } h3 { font-size:15px; }
+.head small, #stamp { font:600 12px/1.3 var(--mono); letter-spacing:.14em; text-transform:uppercase; }
 .dim, small { color:var(--dim); } small { font-size:12px; overflow-wrap:anywhere; }
-main { padding:20px 24px 40px; display:grid; gap:20px; min-width:0; }
-#by-machine, #by-group { display:grid; gap:20px; min-width:0; }
+main { padding:24px 28px 40px; display:grid; gap:24px; min-width:0; }
+#by-machine, #by-group { display:grid; gap:24px; min-width:0; }
 section, .panel { position:relative; background:var(--card); border:1px solid var(--line); min-width:0; }
-section::before, section::after, .panel::before, .panel::after { content:""; position:absolute; width:10px; height:10px;
-  border:2px solid var(--c); pointer-events:none; }
-section::before, .panel::before { top:-1px; left:-1px; border-right:0; border-bottom:0; }
-section::after, .panel::after { bottom:-1px; right:-1px; border-left:0; border-top:0; }
-section[aria-labelledby="costs-h"] { --c:var(--lm); } section[aria-labelledby="survey-h"] { --c:var(--vi); }
-section[aria-labelledby="links-h"] { --c:var(--am); } #update-run { --c:var(--am); } #incus { --c:var(--mg); }
-#by-group section { --c:var(--mg); }
 .head { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding:14px 18px; border-bottom:1px solid var(--line); }
 .grow { flex:1; min-width:0; }
-.body { padding:16px 18px; display:grid; gap:14px; min-width:0; }
+.body { padding:20px; display:grid; gap:14px; min-width:0; }
 .cards { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap:14px; }
 .cards > * { min-width:0; }
 .card, .mcard, .gcard { background:var(--card2); border:1px solid var(--line); padding:14px 16px; display:grid; gap:10px;
-  align-content:start; min-width:0; transition:border-color .2s; }
-.card:hover, .mcard:hover, .gcard:hover { border-color:#465064; }
+  align-content:start; min-width:0; }
 .card .top { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 .dot { display:inline-block; width:8px; height:8px; background:var(--dim); margin-right:8px; }
-.on .dot { background:var(--lm); box-shadow:0 0 10px var(--lm); animation:pulse 1.8s ease-in-out infinite; }
+.on .dot { background:var(--lm); }
 .on { color:var(--lm); font-weight:600; }
 .chip { display:inline-block; font:600 11px/1.4 var(--mono); letter-spacing:.06em; padding:2px 8px; border:1px solid var(--line);
   color:var(--dim); }
@@ -56,21 +60,22 @@ dt { color:var(--dim); overflow-wrap:anywhere; } dd { margin:0; overflow-wrap:an
 .mcard dl { grid-template-columns:minmax(0, 11rem) minmax(0, 1fr); }
 .mcard dt { overflow-wrap:anywhere; } .mcard dd { min-width:0; }
 .bar { width:140px; max-width:100%; height:8px; background:var(--chip); overflow:hidden; margin:3px 0; display:inline-block; }
-.bar i { display:block; height:100%; background:var(--lm); box-shadow:0 0 12px var(--lm); }
-.bar i.warn { background:var(--am); box-shadow:0 0 12px var(--am); } .bar i.hot { background:var(--rd); box-shadow:0 0 12px var(--rd); }
+.bar i { display:block; height:100%; background:var(--lm); }
+.bar i.warn { background:var(--am); } .bar i.hot { background:var(--rd); }
 button { font:600 13px var(--sans); color:var(--fg); background:transparent; border:1px solid var(--line); border-radius:0;
-  padding:0 14px; min-height:44px; min-width:44px; cursor:pointer; transition:border-color .2s, box-shadow .2s; }
-button:hover:not(:disabled) { border-color:var(--cy); box-shadow:0 0 0 1px var(--cy), 0 0 18px #22e3ff55; }
+  padding:0 14px; min-height:44px; min-width:44px; cursor:pointer; }
+button:hover:not(:disabled) { border-color:var(--cy); box-shadow:0 0 0 1px var(--cy); }   /* a second line, no glow */
 button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible, pre:focus-visible, [tabindex]:focus-visible { outline:2px solid var(--lm); outline-offset:2px; }
-button.main { background:var(--cy); border-color:var(--cy); color:#04141A; } button.stop { color:var(--rd); }
-button.stop:hover:not(:disabled) { border-color:var(--rd); box-shadow:0 0 0 1px var(--rd), 0 0 18px #ff6b6b55; }
-button[aria-expanded="true"], button[aria-pressed="true"] { border-color:var(--cy); color:var(--cy); box-shadow:inset 0 -2px 0 var(--cy); }
+button.main { background:var(--cy); border-color:var(--cy); color:#0A0C0F; } button.stop { color:var(--rd); }
+button.add { background:var(--vi); border-color:var(--vi); color:#0A0C0F; }
+button.stop:hover:not(:disabled) { border-color:var(--rd); box-shadow:0 0 0 1px var(--rd); }
+button[aria-expanded="true"]:not(.add):not(.main), button[aria-pressed="true"] { border-color:var(--cy); color:var(--cy); box-shadow:inset 0 -2px 0 var(--cy); }
 button:disabled { opacity:.45; cursor:default; }
 .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; min-width:0; }
 .row input { flex:1 1 160px; min-width:0; }
 form.row > .grow { flex:1 1 14rem; }   /* a long label (the key form) takes its own line on a phone */
 .empty, .error { padding:16px; color:var(--dim); } .error { color:var(--rd); border:1px solid var(--rd); background:var(--card); }
-.note { font-size:13px; color:var(--am); margin:0; }
+.note { font-size:13px; color:var(--am); margin:0; } .note.dim { color:var(--dim); }
 .note.bad, .bad { color:var(--rd); }
 .wrap { overflow-x:auto; max-width:100%; }
 table { border-collapse:collapse; width:100%; }
@@ -78,7 +83,7 @@ th, td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--line)
 th { font:600 11px/1.3 var(--mono); color:var(--dim); text-transform:uppercase; letter-spacing:.12em; }
 tr:last-child td { border-bottom:0; }
 dialog { border:1px solid var(--line); background:var(--card); color:var(--fg); padding:22px; width:min(560px, 94vw);
-  box-shadow:0 0 0 1px #000, 0 0 40px #22e3ff22; }
+  box-shadow:0 0 0 1px #000; }
 dialog::backdrop { background:rgba(4,6,9,.72); }
 form .grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin:14px 0; } form .wide { grid-column:1 / -1; }
 label { display:grid; gap:6px; font-size:12px; color:var(--dim); min-width:0; }
@@ -91,15 +96,42 @@ input:hover, select:hover, textarea:hover { border-color:#465064; }
 [hidden] { display:none !important; }
 /* the parts put off (PARKED in the script): in the page, not shown */
 body[data-parked~="update"] [data-parked="update"], body[data-parked~="agent-form"] [data-parked="agent-form"],
-body[data-parked~="ssh-add"] [data-parked="ssh-add"], body[data-parked~="incus"] [data-parked="incus"] { display:none !important; }
+body[data-parked~="ssh-add"] [data-parked="ssh-add"] { display:none !important; }
 
 /* panels opened from a card or from a machine */
 .slot { min-width:0; }
 .slot:empty { display:none; }
-.panel { background:var(--card2); --c:var(--mg); }
+.panel { background:var(--card2); }
 .panel .head { padding:12px 16px; }
 .panel .body { padding:14px 16px; display:grid; gap:12px; min-width:0; }
 .editor { display:grid; gap:14px; min-width:0; }
+#hosts, #projects { background:none; border:0; display:grid; gap:16px; }
+.lead { display:flex; flex-wrap:wrap; align-items:center; gap:10px 16px; }
+.dots { flex:1 1 40px; height:2px; opacity:.5; background-image:radial-gradient(circle, var(--dim) 1px, transparent 1.2px); background-size:6px 2px; }
+#hosts-list { display:grid; gap:12px; min-width:0; } #hosts-list:empty, #projects-list:empty, #projects-rest:empty { display:none; }
+.host, #host-add-box, #agent-new-box, #projects-box { background:var(--card); border:1px solid var(--line); padding:18px; display:grid; gap:12px; min-width:0; }
+.host h3, #host-add-box h3, #agent-new-box h3 { margin:0; font-size:17px; }
+.host h3 { flex:1 1 auto; overflow-wrap:anywhere; }   /* its own width first: the chips beside it wrap, not lie over it */
+.agents { flex:1 1 100%; display:grid; gap:10px; min-width:0; border-top:1px solid var(--line); padding-top:12px; }
+.agents .lbl, .agents p { margin:0; } .agents form.row { align-items:end; }
+.agents .tproj { margin-top:8px; } .agents li.ask { border-bottom:1px solid var(--line); } .agents details > ul { margin-bottom:4px; }
+.agents details > form, .agents details > p { margin-top:10px; } .agents .tproj select { width:auto; flex:0 1 auto; }
+.agents .src { overflow-wrap:anywhere; } .agents .src.long { flex:1 1 100%; order:6; font-size:12px; }   /* a file's path under the goal, not beside it */
+.agents form.ask { flex:1 1 100%; display:grid; gap:8px; min-width:0; justify-items:start; } .agents form.ask > * { width:100%; } .agents form.ask > button { width:auto; }
+.agents form.ask .screen { min-height:0; max-height:260px; white-space:pre-wrap; overflow-wrap:anywhere; }
+.agents .acts { display:flex; flex-wrap:wrap; gap:8px; flex:0 0 auto; } .agents .acts select { width:auto; flex:0 1 auto; max-width:100%; }
+.agents li.shown > * { flex:1 1 100%; margin:0; } .agents li.shown .screen { min-height:0; white-space:pre-wrap; overflow-wrap:anywhere; }
+/* a session's chat under its row (decision 22): the owner's and the agent's messages apart, a tool call a small grey line */
+.agents li > .chat { flex:1 1 100%; display:grid; gap:8px; min-width:0; }
+.chat .log { display:grid; gap:8px; align-content:start; max-height:min(60vh, 520px); overflow:auto; padding:10px; background:var(--bg); border:1px solid var(--line); min-width:0; }
+.chat .msg { display:grid; gap:4px; padding:8px 12px; border-left:2px solid var(--vi); background:var(--card2); min-width:0; max-width:92%; }
+.chat .msg.you { justify-self:end; border-left:0; border-right:2px solid var(--cy); }
+.chat .msg p { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
+.chat .msg .tool { font:12px/1.4 var(--mono); color:var(--dim); }
+.chat .msg .who { font:600 11px/1.3 var(--mono); letter-spacing:.08em; text-transform:uppercase; }
+.chat form { display:grid; gap:8px; min-width:0; } .chat textarea { min-height:72px; resize:vertical; }
+.host .editor textarea { min-height:140px; } .wrap { overflow-wrap:anywhere; min-width:0; } [data-for][hidden] { display:none; }
+label.check { display:flex; align-items:center; gap:8px; min-height:44px; } label.check input { width:auto; flex:none; }
 .editor textarea { font:13px/1.45 var(--mono); min-height:200px; resize:vertical; }
 .md { min-width:0; overflow:auto; max-height:60vh; overflow-wrap:anywhere; border:1px solid var(--line); padding:10px 12px; background:var(--bg); }
 .md h1 { font-size:18px; text-transform:none; } .md h2 { font-size:16px; } .md h3, .md h4 { font-size:14px; }
@@ -116,6 +148,10 @@ ul.files li, ul.plain li { display:flex; flex-wrap:wrap; align-items:center; gap
 ul.files li:last-child, ul.plain li:last-child { border-bottom:0; }
 ul.files li button { overflow-wrap:anywhere; text-align:left; max-width:100%; }
 ul.plain li .grow { flex:1 1 180px; overflow-wrap:anywhere; }
+ul.hostrows { margin-bottom:6px; } ul.hostrows li .state { display:flex; flex-wrap:wrap; gap:6px; } ul.hostrows li .addr { overflow-wrap:anywhere; }
+@media (min-width: 821px) {   /* a row of the same columns for each host, 24 px apart (DESIGN.md) */
+  ul.hostrows li { display:grid; grid-template-columns:minmax(90px,1fr) minmax(110px,1.2fr) minmax(120px,1.4fr) minmax(130px,1.3fr) minmax(140px,2fr) auto; gap:6px 24px; }
+}
 ul.log { max-height:260px; overflow:auto; } ul.log li { padding:6px 0; } .mono { font-family:var(--mono); }
 details > summary { min-height:44px; display:flex; align-items:center; cursor:pointer; color:var(--dim); font-size:13px; }
 ul.plain li.costrow { flex-wrap:wrap; }
@@ -127,29 +163,100 @@ ul.plain li.costrow .slot { flex:1 1 100%; }
 
 /* the centre's own parts: machines, found, groups */
 .machines, .groups { display:grid; gap:14px; min-width:0; }
-.mcard { border-left:2px solid var(--vi); } .gcard { border-left:2px solid var(--mg); }
 .mcard .top { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 .mcard .top .grow { overflow-wrap:anywhere; }
 .mcard h2 { overflow-wrap:anywhere; }
 .nobreak { white-space:nowrap; }
-@keyframes pulse { 50% { opacity:.35; } }
-@keyframes scan { from { transform:translateX(-100%); } to { transform:translateX(100%); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation:none !important; transition:none !important; } }
 @media (min-width: 721px) { .editor.two { display:grid; grid-template-columns:1fr 1fr; } }
-@media (max-width: 820px) { main, header { padding-left:16px; padding-right:16px; } }
+@media (max-width: 820px) {
+  .shell { grid-template-columns:minmax(0, 1fr); min-height:0; }
+  #menu { flex-direction:row; flex-wrap:wrap; align-items:center; border-right:0; border-bottom:1px solid var(--line); padding:10px 8px 0; }
+  #menu .brand { flex:1 1 100%; padding:0 8px 6px; display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:2px 10px; } #menu .lbl { display:none; }
+  #menu a { border-left:0; border-bottom:2px solid transparent; padding:0 10px; }
+  #menu a[aria-current="page"] { border-bottom-color:var(--vi); background:none; }
+  main { padding:16px 16px 32px; } .topbar { padding:16px 16px 0; } .body { padding:16px; }
+}
 @media (max-width: 560px) {
   form .grid { grid-template-columns:1fr; }
   dl { grid-template-columns:1fr; gap:0 0; }
   .mcard dl { grid-template-columns:minmax(0, 1fr); }
   dt { margin-top:6px; } dd { margin-bottom:2px; }
   .screen { font-size:11px; }
+  ul.tasks li > .grow { flex:1 1 100%; order:5; }   /* a task's goal on its own line, under its number, state and agent */
+  ul.tasks li > .acts { order:7; }                  /* and what is done with it under the goal */
 }
 </style>
-<header><svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><path d="M3 3h26v26H3z" fill="none" stroke="#22E3FF" stroke-width="2"/><path d="M9 22 16 9l7 13M12 18h8" fill="none" stroke="#FF4FD8" stroke-width="2"/></svg><h1>Control centre</h1><span class="grow"></span><small id="ver"></small></header>
+<div class="shell">
+<nav id="menu" aria-label="Pages of the control centre">
+  <div class="brand"><h1>Agent Kit</h1><small id="ver"></small></div>
+  <p class="lbl">Overview</p>
+  <a href="#/projects" data-go="projects">Projects</a>
+  <a href="#/hosts" data-go="hosts">Hosts</a>
+  <a href="#/machines" data-go="machines">Dashboards</a>
+  <a href="#/analytics" data-go="analytics">Analytics</a>
+  <a href="#/settings" data-go="settings">Settings</a>
+</nav>
+<div>
+<p class="topbar"><b id="top-name">Hosts</b> · <span id="top-about">machines the agents run on</span></p>
 <main>
   <div id="notice" class="error" role="alert" hidden></div>
   <p id="others" class="note" role="status" hidden></p>
-  <section aria-labelledby="costs-h">
+  <section id="projects" data-page="projects" aria-labelledby="projects-h">
+    <div class="lead"><h2 id="projects-h">Projects of all hosts</h2><span class="dots" aria-hidden="true"></span>
+      <button id="projects-refresh" type="button">Refresh</button></div>
+    <div id="projects-box">
+      <p id="projects-none" class="dim" style="margin:0" hidden></p>
+      <ul id="projects-list" class="plain" aria-labelledby="projects-h"></ul>
+      <div id="projects-rest"></div>
+    </div>
+  </section>
+  <section id="hosts" data-page="hosts" aria-labelledby="hosts-h">
+    <div class="lead"><h2 id="hosts-h">Connected machines</h2><span class="dots" aria-hidden="true"></span>
+      <button id="hosts-refresh" type="button">Refresh</button>
+      <button id="agent-new-open" class="main" type="button" aria-expanded="false" aria-controls="agent-new-box">Create agent</button>
+      <button id="host-add-open" class="add" type="button" aria-expanded="false" aria-controls="host-add-box">Add host</button></div>
+    <p id="hosts-say" class="note" role="status" hidden></p>
+    <div id="agent-new-box" hidden>
+      <h3>Create an agent</h3>
+      <form id="agent-new" class="editor">
+        <div class="grid" style="margin:0">
+          <label>Project: a folder there, or a repository on GitHub<input name="project" required maxlength="140" autocomplete="off" spellcheck="false" placeholder="name or owner/name"></label>
+          <label>Agent<select name="agent"><option value="">the project's own</option></select></label>
+          <label>Where it runs<select name="place" required></select></label>
+        </div>
+        <p id="agent-new-gone" class="note bad" role="status" hidden></p>
+        <p id="agent-new-about" class="dim" style="margin:0">It starts where the kit is. For a new machine this opens its host's own form: make the machine with the kit in it, sign in to Claude there yourself, then choose it here.</p>
+        <div class="row"><button type="submit" class="main">Create agent</button><button type="button" id="agent-new-close">Close</button></div>
+      </form>
+    </div>
+    <div id="host-add-box" hidden>
+      <h3>Add a host</h3>
+      <form id="host-add" class="editor">
+        <div class="grid" style="margin:0">
+          <label>Name<input name="name" required maxlength="64" autocomplete="off" spellcheck="false"></label>
+          <label>Agents run on it<select name="access">
+            <option value="">No: it only makes machines</option><option value="ssh">Yes, the centre reaches it over SSH</option>
+            <option value="local">Yes, it is this machine</option></select></label>
+          <label data-for="access=ssh">Address (a name or an IP address)<input name="address" required maxlength="253" autocomplete="off" spellcheck="false"></label>
+          <label data-for="access=ssh">User the agents run as (not root)<input name="user" required maxlength="32" autocomplete="off" spellcheck="false" value="agent"></label>
+          <label data-for="access=ssh">SSH port (empty for 22)<input name="port" inputmode="numeric" pattern="[0-9]{1,5}" maxlength="5" autocomplete="off"></label>
+          <label data-for="access=ssh">Through a jump host (empty for none)<input name="jump" maxlength="300" autocomplete="off" spellcheck="false" placeholder="USER@HOST or USER@HOST:PORT"></label>
+          <label>It makes machines<select name="provider">
+            <option value="">No</option><option value="incus">Yes, with Incus</option></select></label>
+          <label data-for="provider=incus">Incus address, inside Tailscale<input name="url" required autocomplete="off" spellcheck="false" placeholder="https://HOST:8443"></label>
+          <label data-for="provider=incus">Incus project (empty for default)<input name="project" maxlength="63" autocomplete="off" spellcheck="false"></label>
+        </div>
+        <p class="dim" style="margin:0">Adding changes nothing on the host. The centre then shows its own public key or certificate, which you let in on the host yourself.</p>
+        <div class="row"><button class="main" type="submit">Add the host</button></div>
+        <p id="host-add-error" class="note bad" role="alert" hidden></p>
+      </form>
+    </div>
+    <p id="hosts-none" class="dim" style="margin:0" hidden>No hosts yet. Add this machine, a server over SSH, or an Incus that makes machines.</p>
+    <ul id="hosts-rows" class="plain hostrows" aria-label="The hosts: kind, address, state and projects of each"></ul>
+    <div id="hosts-list"></div>
+  </section>
+  <section data-page="analytics" aria-labelledby="costs-h">
     <div class="head"><h2 id="costs-h">Costs</h2><span class="grow"></span><small class="dim">estimate at API prices</small></div>
     <div class="body">
       <div id="cost-periods" class="row" role="group" aria-label="Period"></div>
@@ -159,7 +266,7 @@ ul.plain li.costrow .slot { flex:1 1 100%; }
       <div id="leak-rows"><p class="empty">Loading...</p></div>
     </div>
   </section>
-  <div class="row">
+  <div class="row" data-page="machines">
     <div class="row" role="group" aria-label="View">
       <button id="view-machine" type="button" aria-pressed="true">By machine</button>
       <button id="view-group" type="button" aria-pressed="false">By group</button>
@@ -168,7 +275,7 @@ ul.plain li.costrow .slot { flex:1 1 100%; }
   </div>
 
   <div id="by-machine">
-    <section>
+    <section data-page="machines">
       <div class="head"><h2>Machines</h2><span class="grow"></span><small class="dim">added here</small></div>
       <div class="body">
         <div class="row" data-parked="update"><p id="outdated" class="note" role="status"></p><span class="grow"></span>
@@ -176,15 +283,15 @@ ul.plain li.costrow .slot { flex:1 1 100%; }
         <div id="machines" class="machines"><p class="empty">Loading machines...</p></div>
       </div>
     </section>
-    <section id="update-run" data-parked="update" hidden>
+    <section id="update-run" data-page="machines" data-parked="update" hidden>
       <div class="head"><h2>Update</h2><span class="grow"></span><small class="dim">the agents keep running</small></div>
       <div class="body"><ul id="update-list" class="plain update-list"></ul></div>
     </section>
-    <section>
+    <section data-page="machines">
       <div class="head"><h2>Found on the network</h2><span class="grow"></span><small class="dim">not added</small></div>
       <div class="body"><ul id="found" class="plain"><li class="dim">Looking for machines...</li></ul></div>
     </section>
-    <section aria-labelledby="survey-h">
+    <section data-page="machines" aria-labelledby="survey-h">
       <div class="head"><h2 id="survey-h">Machines the centre can sign in to</h2><span class="grow"></span><small class="dim">read over SSH, nothing is changed</small></div>
       <div class="body">
         <div class="row"><p id="survey-say" class="note" role="status">Not asked yet.</p><span class="grow"></span>
@@ -196,7 +303,7 @@ ul.plain li.costrow .slot { flex:1 1 100%; }
         </details>
       </div>
     </section>
-    <section aria-labelledby="links-h">
+    <section data-page="settings" aria-labelledby="links-h">
       <div class="head"><h2 id="links-h">Links of the agents</h2><span class="grow"></span><small class="dim">base addresses only</small></div>
       <div class="body">
         <form id="links" class="editor">
@@ -208,8 +315,6 @@ ul.plain li.costrow .slot { flex:1 1 100%; }
             <label data-parked="ssh-add">Install command (empty for the default)<input name="install_cmd" maxlength="500" autocomplete="off" spellcheck="false"></label>
             <label>SSH key file (full path; empty for ssh's own key)<input name="ssh_key" maxlength="400" autocomplete="off" spellcheck="false" placeholder="/home/USER/.ssh/id_ed25519"></label>
             <label>SSH user when root is refused (empty for the centre's user)<input name="ssh_user" maxlength="32" autocomplete="off" spellcheck="false"></label>
-            <label data-parked="incus">Incus address (https://...), inside Tailscale<input name="incus_url" autocomplete="off" spellcheck="false" placeholder="https://HOST:8443"></label>
-            <label data-parked="incus">Incus project (empty for default)<input name="incus_project" maxlength="63" autocomplete="off" spellcheck="false"></label>
           </div>
           <p class="dim" style="margin:0">Each agent gets a link to these addresses. The link opens the base address only: find the agent there.</p>
           <div class="row"><button class="main" type="submit">Save links</button></div>
@@ -223,29 +328,7 @@ ul.plain li.costrow .slot { flex:1 1 100%; }
         <p class="dim" style="margin:0">The repository keeps the machines (without their keys), the groups and the links, in one file centre.json on its default branch. Keys stay here. The repository must be signed in with gh.</p>
       </div>
     </section>
-    <p id="incus-unset" class="dim" data-parked="incus" hidden>Incus is not set: name its address in the settings</p>
-    <section id="incus" aria-labelledby="incus-h" data-parked="incus" hidden>
-      <div class="head"><h2 id="incus-h">Incus machines</h2><span class="grow"></span>
-        <small class="dim">made and run with Incus, inside Tailscale</small>
-        <button id="incus-refresh" type="button">Refresh</button></div>
-      <div class="body">
-        <p id="incus-say" class="note" role="status" hidden></p>
-        <ul id="incus-list" class="plain"></ul>
-        <form id="incus-make" class="editor">
-          <h3 style="margin:14px 0 4px">Make a machine</h3>
-          <div class="grid" style="margin:0">
-            <label>Name<input name="name" required maxlength="63" autocomplete="off" spellcheck="false"></label>
-            <label>Profile<select name="profile" required></select></label>
-            <label>Image<select name="image" required></select></label>
-          </div>
-          <p class="dim" style="margin:0">Cloud-init of the profile:</p>
-          <pre id="incus-cloud" class="screen" tabindex="0" aria-label="Cloud-init of the profile"></pre>
-          <div class="row"><button class="main" type="submit">Make</button></div>
-          <p id="incus-error" class="note bad" role="alert" hidden></p>
-        </form>
-      </div>
-    </section>
-    <section>
+    <section data-page="machines">
       <div class="head"><h2>Add a machine</h2></div>
       <div class="body">
         <form id="add" class="editor">
@@ -279,7 +362,7 @@ ul.plain li.costrow .slot { flex:1 1 100%; }
   </div>
 
   <div id="by-group" hidden>
-    <section>
+    <section data-page="machines">
       <div class="head"><h2>Groups</h2><span class="grow"></span><small class="dim">for the eye only: a group has no actions</small></div>
       <div class="body">
         <form id="group-make" class="row">
@@ -291,6 +374,8 @@ ul.plain li.costrow .slot { flex:1 1 100%; }
     </section>
   </div>
 </main>
+</div>
+</div>
 
 <dialog id="form">
   <form id="profile" method="dialog">
@@ -330,8 +415,8 @@ const $ = (id) => document.getElementById(id);
 const clock = () => new Date().toLocaleTimeString();
 // The parts put off: their code stays, the page does not show them and asks nothing for them. Take a name out of
 // the list to bring its part back. "update" and "agent-form" call routes the dashboard does not have (/update,
-// /version, /profiles); "ssh-add" runs the old kit's install; "incus" was never tried on a real server.
-const PARKED = new Set(["update", "agent-form", "ssh-add", "incus"]);
+// /version, /profiles); "ssh-add" runs the old kit's install (a host over SSH of the Hosts part takes its place).
+const PARKED = new Set(["update", "agent-form", "ssh-add"]);
 const parked = (name) => PARKED.has(name);
 document.body.dataset.parked = [...PARKED].join(" ");
 let views = [];           // state.machines: each machine as the centre last saw it
@@ -1716,14 +1801,12 @@ async function load(force) {
     settings = s.settings;
     $("ssh-cmd").textContent = s.install_cmd;
     if (!$("links").contains(document.activeElement)) fillLinks();
-    showIncusSection();
     const shapeNow = JSON.stringify(views.map((v) => [v.name, v.on, !!v.state, v.version]));
     if (shapeNow !== shape || Date.now() - versionsAt > 60000) {
       shape = shapeNow;
       loadVersions();
       loadCosts();
       loadArrives();
-      loadIncus();
     }
     render(!!force);
   } catch (e) {
@@ -1740,90 +1823,1135 @@ function fillLinks() {
   f.elements.install_cmd.value = settings.install_cmd || "";
   f.elements.ssh_key.value = settings.ssh_key || "";
   f.elements.ssh_user.value = settings.ssh_user || "";
-  f.elements.incus_url.value = settings.incus_url || "";
-  f.elements.incus_project.value = settings.incus_project || "";
   $("repo-save").disabled = $("repo-load").disabled = !settings.repo;
 }
 
-// Incus: the section shows when the settings name an address. Nothing is asked of Incus until then.
-let incusProfiles = [];   // {name, description, cloud_init} from the last load
-function showIncusSection() {
-  const on = !!settings.incus_url;
-  $("incus").hidden = !on;
-  $("incus-unset").hidden = on;
+// Hosts (design decision 13): a host has an access (this machine, SSH: agents run on it) and a provider (Incus: it
+// makes machines), each optional. Each host has its own card, rebuilt alone when its answer comes, so a form being
+// filled in another card is left as it is. Nothing here is asked on the page's timer: only at the start, by Refresh
+// and after an action.
+let hostList = [];         // GET /hosts
+let hostLive = {};         // name -> {d: GET /hosts/NAME, machines, profiles, images, error}
+let hostOut = {};          // name -> the last output of an install on it or in one of its machines
+let kitCloudInit = "";
+let knownAgents = [];      // the agents of the centre's own kit, for the list of a start
+let agentsOf = {};         // "HOST|MACHINE" (MACHINE empty for the host itself) -> {open, loading, kit, sessions, error}
+const HOST_IMAGES = ["images:debian/13/cloud", "images:ubuntu/24.04/cloud"];
+const hostPath = (name, rest) => "/hosts/" + encodeURIComponent(name) + (rest || "");
+function hostsSay(text, bad) {
+  $("hosts-say").textContent = text;
+  $("hosts-say").className = bad ? "note bad" : "note";
+  $("hosts-say").hidden = !text;
 }
-function incusSay(text, bad) {
-  $("incus-say").textContent = text;
-  $("incus-say").className = bad ? "note bad" : "note";
-  $("incus-say").hidden = !text;
+function copyButton(text, what) {
+  return el("button", { type: "button", on: () => navigator.clipboard.writeText(text).then(
+    () => notice(what + " is copied."), () => notice(what + " could not be copied: select it and copy it.")) }, ["Copy"]);
 }
-function showCloud() {
-  const f = $("incus-make");
-  const p = incusProfiles.find((x) => x.name === f.elements.profile.value);
-  $("incus-cloud").textContent = p ? (p.cloud_init || "no cloud-init in this profile") : "";
-}
-async function loadIncus() {
-  if (parked("incus") || !settings.incus_url) return;
+async function loadHosts() {
   try {
-    const [inst, prof, img] = await Promise.all([
-      call(null, "GET", "/incus/instances"), call(null, "GET", "/incus/profiles"), call(null, "GET", "/incus/images")]);
-    paintIncus(inst.instances, prof.profiles, img.images);
-  } catch (e) { incusSay(e.message, true); }
+    const got = await call(null, "GET", "/hosts");
+    hostList = got.hosts;
+    kitCloudInit = got.kit_cloud_init || "";
+    knownAgents = got.agents || [];
+    const list = $("hosts-list");
+    for (const card of [...list.children]) if (!hostList.some((h) => h.name === card.dataset.host)) card.remove();
+    $("hosts-none").hidden = hostList.length > 0;
+    paintProjects();
+    for (const h of hostList) {
+      if (![...list.children].some((c) => c.dataset.host === h.name)) list.append(hostCard(h));
+      loadHost(h.name);
+    }
+  } catch (e) { hostsSay(e.message, true); }
 }
-function paintIncus(instances, profiles, images) {
-  const list = $("incus-list");
-  list.textContent = "";
-  if (!instances.length) list.append(el("li", { cls: "dim" }, ["No machines in this project."]));
-  for (const i of instances) {
+async function loadHost(name) {
+  const live = { d: null, machines: [], profiles: [], images: [], error: "" };
+  try {
+    live.d = await call(null, "GET", hostPath(name));
+    if (live.d.trusted && live.d.trusted.ok && live.d.trusted.trusted) {
+      const [inst, prof, img] = await Promise.all([call(null, "GET", hostPath(name, "/incus/instances")),
+        call(null, "GET", hostPath(name, "/incus/profiles")), call(null, "GET", hostPath(name, "/incus/images"))]);
+      live.machines = inst.instances; live.profiles = prof.profiles; live.images = img.images;
+    }
+  } catch (e) { live.error = e.message; }
+  hostLive[name] = live;
+  paintHost(name);
+  if (!$("agent-new-box").hidden) agentNewFill();
+  if (live.d && live.d.reached && live.d.reached.ok && live.d.reached.kit) loadAgents(name, "");
+}
+function paintHost(name) {
+  paintProjects();
+  const h = hostList.find((x) => x.name === name);
+  const old = [...$("hosts-list").children].find((c) => c.dataset.host === name);
+  if (!h || !old) return;
+  // what the owner changed in the card's forms (marked dirty as he types) and which of its folded parts are open
+  // outlive the repaint; a form that was sent with success is cleaned first (cleanForm)
+  const key = (n, seen) => { const k = n.tagName + ":" + (n.dataset.fid || n.name || (n.querySelector("summary") || n).textContent.slice(0, 40));
+    seen[k] = (seen[k] || 0) + 1; return k + "#" + seen[k]; };
+  const kept = {}, seenOld = {}, seenNew = {};
+  for (const n of old.querySelectorAll("input, select, textarea, details")) {
+    kept[key(n, seenOld)] = n.tagName === "DETAILS" ? { open: n.open } : { value: n.value, checked: n.checked, typed: n.dataset.dirty === "1" };
+  }
+  const card = hostCard(h);
+  for (const n of card.querySelectorAll("input, select, textarea, details")) {
+    const was = kept[key(n, seenNew)];
+    if (!was) continue;
+    if (n.tagName === "DETAILS") n.open = was.open;
+    else if (was.typed) {
+      if (n.tagName === "SELECT" && ![...n.options].some((o) => o.value === was.value)) continue;   // the choice is gone from the list
+      if (n.type === "checkbox") n.checked = was.checked; else n.value = was.value;
+      n.dataset.dirty = "1";
+    }
+  }
+  keepFocus(() => old.replaceWith(card));
+}
+function hostCard(h) {
+  const live = hostLive[h.name];
+  const d = live && live.d;
+  const card = el("article", { cls: "host", "data-host": h.name, "aria-label": "Host " + h.name }, []);
+  card.append(el("div", { cls: "row" }, [
+    el("h3", { cls: "grow" }, [h.name]),
+    h.access ? el("small", { cls: "chip" }, [h.access === "ssh" ? "ssh " + h.user + "@" + h.address + (h.port ? " port " + h.port : "") + (h.jump ? " through " + h.jump : "") : "this machine"]) : null,
+    h.provider ? el("small", { cls: "chip" }, [h.provider + " " + h.url.replace(/^https:\/\//, "") + (h.project ? " / " + h.project : "")]) : null,
+    el("button", { type: "button", cls: "stop", "data-fid": "host-remove:" + h.name, on: () => removeHost(h.name) }, ["Remove from the list"]),
+  ].filter(Boolean)));
+  if (!live) { card.append(el("p", { cls: "dim" }, ["Asking the host..."])); return card; }
+  if (live.error) card.append(el("p", { cls: "note bad" }, [live.error]));
+  if (d && h.access) card.append(...accessPart(h, d));
+  if (d && h.provider) card.append(...providerPart(h, d, live));
+  if (hostOut[h.name]) {
+    card.append(el("p", { cls: "dim" }, [hostOut[h.name].title]),
+      el("pre", { cls: "screen", tabindex: "0", "aria-label": "Output of the install" }, [hostOut[h.name].text]));
+  }
+  return card;
+}
+function accessPart(h, d) {
+  const r = d.reached || {}, k = d.key || {}, out = [];
+  if (r.ok) {
+    out.push(el("div", { cls: "row" }, [
+      el("span", { cls: "grow" }, ["The centre reaches it. ", r.kit ? "The kit is there" + (r.commit ? ", at " + r.commit : "") + "." : "No kit there yet."]),
+      el("button", { type: "button", "data-fid": "host-kit:" + h.name, on: () => installOnHost(h.name) }, [r.kit ? "Set up the kit again" : "Install the kit"]),
+    ]));
+    const sign = (what, v, how) => v === "in" ? what + ": signed in." : v === "out" ? what + ": not signed in. On the host, as its user: " + how + "."
+      : v === "late" ? what + ": the sign-in was not told in 5 seconds." : what + ": not installed there.";
+    out.push(el("p", { cls: "note" + (r.claude === "in" ? " dim" : ""), "data-sign": "claude" }, [sign("Claude", r.claude, "claude auth login")]),
+      el("p", { cls: "note dim", "data-sign": "github" }, [sign("GitHub", r.github, "gh auth login")]));
+    const part = agentsPart(h.name, "");
+    if (part.length) out.push(el("div", { cls: "agents" }, part));
+  } else {
+    out.push(el("p", { cls: "note bad" }, ["The centre does not reach it: " + (r.error || "no answer")]));
+    if (k.public) {
+      out.push(el("p", { cls: "dim" }, ["Let the centre in, " + (k.authorize || "") + ":"]),
+        el("div", { cls: "row" }, [el("code", { cls: "grow mono wrap" }, [k.public]), copyButton(k.public, "The public key")]));
+    } else if (k.error) out.push(el("p", { cls: "note bad" }, [k.error]));
+  }
+  return out;
+}
+function providerPart(h, d, live) {
+  const e = d.enroll || {}, t = d.trusted || {}, out = [];
+  if (!e.ok) return [el("p", { cls: "note bad" }, ["No certificate for this host: " + (e.error || "not made")])];
+  if (!(t.ok && t.trusted)) {
+    out.push(el("p", { cls: "note bad" }, [t.ok ? "The server answers, and does not let the centre in yet." : "The server gives no answer: " + (t.error || "")]),
+      el("p", { cls: "dim" }, ["Save the certificate below as a file there, then " + e.trust + "."]),
+      el("pre", { cls: "screen", tabindex: "0", "aria-label": "The centre's certificate for this host" }, [e.certificate]),
+      el("div", { cls: "row" }, [copyButton(e.certificate, "The certificate"),
+        el("small", { cls: "dim grow wrap" }, ["The server's certificate as first seen, to compare with the server's own: " + (e.server_fingerprint || "not read")])]));
+    return out;
+  }
+  const list = el("ul", { cls: "plain" }, []);
+  if (!live.machines.length) list.append(el("li", { cls: "dim" }, ["No machines in this project."]));
+  for (const m of live.machines) {
+    const fid = h.name + "/" + m.name;
     list.append(el("li", {}, [
-      el("strong", {}, [i.name]),
-      el("span", { cls: "grow dim" }, [i.status || "status not told", i.profiles.length ? " (profiles: " + i.profiles.join(", ") + ")" : ""]),
-      el("button", { type: "button", "data-fid": "incus-start:" + i.name, on: () => incusState(i.name, "start") }, ["Start"]),
-      el("button", { type: "button", cls: "stop", "data-fid": "incus-stop:" + i.name, on: () => incusState(i.name, "stop") }, ["Stop"]),
+      el("strong", {}, [m.name]),
+      el("small", { cls: "chip" }, [m.type === "virtual-machine" ? "VM" : "container"]),
+      el("span", { cls: "grow dim" }, [(m.status || "status not told") + (m.addresses.length ? ", " + m.addresses.join(", ") : "")]),
+      el("button", { type: "button", "data-fid": "m-start:" + fid, on: () => machineState(h.name, m.name, "start") }, ["Start"]),
+      el("button", { type: "button", cls: "stop", "data-fid": "m-stop:" + fid, on: () => machineState(h.name, m.name, "stop") }, ["Stop"]),
+      el("button", { type: "button", "data-fid": "m-kit:" + fid, on: () => installInMachine(h.name, m.name) }, ["Install the kit"]),
+      el("button", { type: "button", "data-fid": "m-agents:" + fid, "aria-expanded": agentsOpen(h.name, m.name) ? "true" : "false",
+        on: () => toggleAgents(h.name, m.name) }, ["Agents"]),
+      agentsOpen(h.name, m.name) ? el("div", { cls: "agents" }, agentsPart(h.name, m.name)) : null,
     ]));
   }
-  incusProfiles = profiles;
-  const f = $("incus-make");
-  const keepProfile = f.elements.profile.value, keepImage = f.elements.image.value;
-  f.elements.profile.textContent = "";
-  for (const p of profiles) f.elements.profile.append(el("option", { value: p.name }, [p.name]));
-  f.elements.image.textContent = "";
-  for (const im of images) {
-    if (!im.fingerprint) continue;
-    const label = (im.aliases[0] || im.fingerprint.slice(0, 12)) + (im.description ? " - " + im.description : "");
-    f.elements.image.append(el("option", { value: im.fingerprint }, [label]));
+  out.push(list, el("details", {}, [el("summary", {}, ["Make a machine"]), makeForm(h, live)]),
+    el("details", {}, [el("summary", {}, ["Cloud-init of the profiles"]), profileForm(h, live)]));
+  return out;
+}
+function field(label, input, wide) { return el("label", wide ? { cls: "wide" } : {}, [label, input]); }
+function makeForm(h, live) {
+  const name = el("input", { name: "name", required: "", maxlength: "63", autocomplete: "off", spellcheck: "false" }, []);
+  const type = el("select", { name: "type" }, [el("option", { value: "container" }, ["Container"]), el("option", { value: "virtual-machine" }, ["Virtual machine"])]);
+  const listId = "images-" + h.name;
+  const local = live.images.filter((im) => im.fingerprint).map((im) => im.aliases[0] || im.fingerprint);
+  const image = el("input", { name: "image", required: "", list: listId, value: HOST_IMAGES[0], autocomplete: "off", spellcheck: "false" }, []);
+  const options = el("datalist", { id: listId }, [...HOST_IMAGES, ...local].map((v) => el("option", { value: v }, [])));
+  const profile = el("select", { name: "profile" }, live.profiles.map((p) => el("option", { value: p.name }, [p.name])));
+  if (live.profiles.some((p) => p.name === "default")) profile.value = "default";
+  const cloud = el("textarea", { name: "cloud_init", rows: "8", spellcheck: "false", "aria-label": "Cloud-init of the machine" }, []);
+  cloud.value = kitCloudInit;
+  const kit = el("input", { name: "kit", type: "checkbox" }, []);
+  kit.checked = true;
+  const error = el("p", { cls: "note bad", role: "alert" }, []);
+  error.hidden = true;
+  const f = el("form", { cls: "editor" }, [
+    el("div", { cls: "grid" }, [field("Name", name), field("Kind", type), field("Image (of the server, or images:ALIAS of the public server)", image), field("Profile", profile),
+      field("Cloud-init of this machine (the kit's one makes its packages and the user agent; empty for the profile's alone)", cloud, true)]),
+    options,
+    el("label", { cls: "check" }, [kit, " Install the kit when the machine is up"]),
+    el("div", { cls: "row" }, [el("button", { cls: "main", type: "submit" }, ["Make and start"]),
+      el("button", { type: "button", on: () => { cloud.value = kitCloudInit; } }, ["The kit's cloud-init"]),
+      el("button", { type: "button", on: () => { cloud.value = ""; } }, ["Empty"])]),
+    error]);
+  f.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    if (!f.checkValidity()) { f.reportValidity(); return; }
+    const body = { name: name.value.trim(), type: type.value, image: image.value.trim(), profile: profile.value, cloud_init: cloud.value };
+    const withKit = kit.checked;
+    error.hidden = true;
+    hostsSay("Making " + body.name + " on " + h.name + "...");
+    try {
+      const made = await call(null, "POST", hostPath(h.name, "/incus/instances"), body);
+      if (!made.done && made.operation) await waitOperation(h.name, made.operation);
+      hostsSay("Made " + body.name + " on " + h.name + ".");
+      cleanForm(f);
+      await loadHost(h.name);
+      if (withKit) await installInMachine(h.name, body.name);
+    } catch (e) {
+      hostsSay("");
+      error.textContent = e.message;
+      error.hidden = false;
+    }
+  });
+  return f;
+}
+function profileForm(h, live) {
+  const name = el("input", { name: "name", required: "", maxlength: "63", list: "profiles-" + h.name, autocomplete: "off", spellcheck: "false" }, []);
+  const options = el("datalist", { id: "profiles-" + h.name }, live.profiles.map((p) => el("option", { value: p.name }, [])));
+  const about = el("input", { name: "description", maxlength: "200", autocomplete: "off" }, []);
+  const cloud = el("textarea", { name: "cloud_init", rows: "8", spellcheck: "false", "aria-label": "Cloud-init of the profile" }, []);
+  const error = el("p", { cls: "note bad", role: "alert" }, []);
+  error.hidden = true;
+  const show = () => {
+    const p = live.profiles.find((x) => x.name === name.value.trim());
+    if (p) { about.value = p.description; cloud.value = p.cloud_init; }
+  };
+  name.addEventListener("change", show);
+  const f = el("form", { cls: "editor" }, [
+    el("div", { cls: "grid" }, [field("Profile (one there is, or a new name)", name), field("Description", about),
+      field("Cloud-init of the profile: every machine made with it gets it; its devices and other keys are kept", cloud, true)]),
+    options,
+    el("div", { cls: "row" }, [el("button", { cls: "main", type: "submit" }, ["Save the profile"]),
+      el("button", { type: "button", on: () => { cloud.value = kitCloudInit; } }, ["The kit's cloud-init"])]),
+    error]);
+  f.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    if (!f.checkValidity()) { f.reportValidity(); return; }
+    const p = name.value.trim();
+    error.hidden = true;
+    try {
+      const got = await call(null, "PUT", hostPath(h.name, "/incus/profiles/" + encodeURIComponent(p)), { description: about.value.trim(), cloud_init: cloud.value });
+      hostsSay((got.made ? "Made the profile " : "Saved the profile ") + p + " on " + h.name + ".");
+      await loadHost(h.name);
+    } catch (e) {
+      error.textContent = e.message;
+      error.hidden = false;
+    }
+  });
+  return f;
+}
+// an operation of Incus that was not over in one request: asked again until it is, for up to ten minutes
+async function waitOperation(host, id) {
+  for (let i = 0; i < 200; i++) {
+    await sleep(3000);
+    const got = await call(null, "GET", hostPath(host, "/incus/operations/" + encodeURIComponent(id)));
+    if (got.done) return got;
   }
-  if (keepProfile) f.elements.profile.value = keepProfile;
-  if (keepImage) f.elements.image.value = keepImage;
-  showCloud();
+  throw new Error("the operation has not ended yet: Refresh to see the machine");
 }
-async function incusState(name, action) {
-  if (action === "stop" && !window.confirm("Stop the machine " + name + " in Incus?")) return;
-  incusSay((action === "start" ? "Starting " : "Stopping ") + name + "...");
-  try {
-    await call(null, "POST", "/incus/instances/" + encodeURIComponent(name) + "/" + action);
-    incusSay(name + (action === "start" ? " is starting" : " is stopping") + ". Refresh to see its state.");
-    await loadIncus();
-  } catch (e) { incusSay(e.message, true); }
+function showInstall(host, title, got) {
+  const code = got.return;
+  const end = got.over ? "ended, its result not kept by Incus" : code === 0 ? "done"
+    : code === 1 ? "set up; a sign-in is left (see the last lines)" : "failed with code " + code;
+  hostOut[host] = { title: title + ": " + end, text: got.output || "no output" };
+  hostsSay(title + ": " + end + ".", !(code === 0 || code === 1 || got.over));
 }
-$("incus-refresh").addEventListener("click", () => loadIncus());
-$("incus-make").elements.profile.addEventListener("change", showCloud);
-$("incus-make").addEventListener("submit", async (ev) => {
-  ev.preventDefault();
-  const f = $("incus-make");
-  if (!f.checkValidity()) { f.reportValidity(); return; }
-  const body = { name: f.elements.name.value.trim(), profile: f.elements.profile.value, image: f.elements.image.value };
+async function machineState(host, name, action) {
+  if (action === "stop" && !window.confirm("Stop the machine " + name + " on " + host + "?")) return;
+  hostsSay((action === "start" ? "Starting " : "Stopping ") + name + " on " + host + "...");
   try {
-    await call(null, "POST", "/incus/instances", body);
-    f.elements.name.value = "";
-    $("incus-error").hidden = true;
-    incusSay("Made " + body.name + " and asked Incus to start it. Refresh to see its state.");
-    await loadIncus();
+    const got = await call(null, "POST", hostPath(host, "/incus/instances/" + encodeURIComponent(name) + "/" + action));
+    if (!got.done && got.operation) await waitOperation(host, got.operation);
+    hostsSay(name + (action === "start" ? " is started." : " is stopped."));
+  } catch (e) { hostsSay(e.message, true); }
+  await loadHost(host);
+}
+// the kit in a machine of Incus: a machine that is still starting takes no file yet, so it is asked again
+async function installInMachine(host, name) {
+  const title = "The kit in " + name;
+  hostsSay(title + ": waiting for the machine and its cloud-init...");
+  let got = null, last = "";
+  for (let i = 0; i < 40 && !got; i++) {
+    try { got = await call(null, "POST", hostPath(host, "/incus/instances/" + encodeURIComponent(name) + "/kit")); }
+    catch (e) {
+      last = e.message;
+      if (!/took no file yet|not running|does not answer/i.test(last)) break;
+      await sleep(5000);
+    }
+  }
+  try {
+    if (!got) throw new Error(last || "the machine did not take the kit");
+    if (!got.done && got.operation) got = await waitOperation(host, got.operation);
+    showInstall(host, title, got);
+  } catch (e) { hostsSay(title + ": " + e.message, true); }
+  await loadHost(host);
+  if (agentsOf[host + "|" + name]) loadAgents(host, name);   // what was read before the install says "no kit"
+}
+async function installOnHost(host) {
+  const title = "The kit on " + host;
+  hostsSay(title + ": installing...");
+  try {
+    let job = await call(null, "POST", hostPath(host, "/kit"));
+    while (job.state === "running") {
+      await sleep(2000);
+      job = await call(null, "GET", hostPath(host, "/kit/" + job.id));
+    }
+    if (!job.result || !job.result.ok) throw new Error(job.error || "the install did not run");
+    showInstall(host, title, job.result);
+  } catch (e) { hostsSay(title + ": " + e.message, true); }
+  await loadHost(host);
+}
+// a field the owner changed is marked, so a repaint of its card keeps it; a form that did its work loses the marks
+for (const kind of ["input", "change"]) {
+  $("hosts-list").addEventListener(kind, (ev) => { if (ev.target && ev.target.dataset) ev.target.dataset.dirty = "1"; });
+}
+function cleanForm(f) {
+  if (!f) return;
+  for (const n of f.elements) delete n.dataset.dirty;
+  const box = f.closest("details");
+  if (box) box.open = false;
+}
+// The agents of a host or of one of its machines, through the kit there: listed, one started, one stopped.
+const agentsPath = (host, machine, rest) =>
+  hostPath(host, (machine ? "/incus/instances/" + encodeURIComponent(machine) : "") + "/agents" + (rest || ""));
+const agentsOpen = (host, machine) => !!(agentsOf[host + "|" + machine] || {}).open;
+async function loadAgents(host, machine, unopened) {   // unopened: asked for the Projects list, its part on Hosts stays as it is
+  const key = host + "|" + machine, was = agentsOf[key];
+  const a = agentsOf[key] = Object.assign(was || { sessions: null, kit: false, error: "" }, { open: unopened ? !!(was && was.open) : true, loading: true });
+  paintHost(host);
+  const [got, tasks] = await Promise.all([agentsPath, tasksPath].map((path) =>
+    call(null, "GET", path(host, machine)).catch((e) => ({ error: e.message || "no answer" }))));
+  if (got.error) { a.error = got.error; a.sessions = []; a.ended = []; }
+  else { a.sessions = got.sessions; a.ended = got.ended || []; a.kit = got.kit; a.error = ""; }
+  a.tasks = tasks;
+  // a task's file that is shown is read anew with the list: what it says may have changed; one the list no longer names is forgotten
+  let shown = [];
+  if (tasks && Array.isArray(tasks.projects)) {   // a list that was not read forgets nothing
+    const named = new Set();
+    for (const p of tasks.projects) for (const x of p.tasks) named.add(p.project + ":" + x.id);
+    for (const k of Object.keys(a.shown || {})) if (!named.has(k)) delete a.shown[k];
+    shown = Object.keys(a.shown || {});
+  }
+  a.loading = false;
+  paintHost(host);
+  // the list does not wait for the files: one that is slow to come holds its own place only, with what it said before.
+  // No catch: readTask keeps what went wrong in the file's own place and never rejects
+  for (const k of shown) readTask(host, machine, k.slice(0, k.lastIndexOf(":")), Number(k.slice(k.lastIndexOf(":") + 1))).then(() => paintHost(host));
+}
+function toggleAgents(host, machine) {
+  if (!agentsOpen(host, machine)) return loadAgents(host, machine);
+  agentsOf[host + "|" + machine].open = false;
+  paintHost(host);
+}
+function agentsPart(host, machine) {
+  const a = agentsOf[host + "|" + machine], where = machine || host, fid = host + "/" + machine;
+  if (!a || !a.open) return [];
+  if (a.sessions === null) return [el("p", { cls: "dim" }, ["Asking the kit on " + where + "..."])];
+  if (a.error) return [el("p", { cls: "note bad" }, ["The agents of " + where + " are not read: " + a.error])];
+  if (!a.kit) return [el("p", { cls: "dim" }, ["No kit on " + where + " yet: install it first."])];
+  const list = el("ul", { cls: "plain" }, []);
+  if (!a.sessions.length) list.append(el("li", { cls: "dim" }, ["No agent runs on " + where + "."]));
+  for (const x of a.sessions) {
+    const k = chatKey(host, machine, x.id);
+    list.append(el("li", {}, [el("code", { cls: "mono" }, [x.id]), el("span", { cls: "grow" }, [x.project]),
+      el("span", { cls: "acts" }, [
+        el("button", { type: "button", "data-fid": "a-chat:" + fid + ":" + x.id, "aria-expanded": chats[k] ? "true" : "false",
+          "aria-label": "The chat of the agent " + x.id + " of " + x.project, on: () => chatToggle(host, machine, x) }, ["Chat"]),
+        el("button", { type: "button", "data-fid": "a-restart:" + fid + ":" + x.id, "aria-label": "Restart the agent " + x.id + " of " + x.project, disabled: !!a.busy,
+          on: () => restartAgent(host, machine, x) }, ["Restart"]),
+        el("button", { type: "button", cls: "stop", "data-fid": "a-stop:" + fid + ":" + x.id, "aria-label": "Stop the agent " + x.id + " of " + x.project, disabled: !!a.busy,
+          on: () => stopAgent(host, machine, x) }, ["Stop"])]),
+      chats[k] ? chatPart(k) : null]));
+  }
+  // the sessions that ended there (past-sessions), the newest first: Bring back starts one again with its conversation
+  const ended = (a.ended || []).map((x) => el("li", {}, [el("code", { cls: "mono" }, [x.id]),
+    el("span", { cls: "grow" }, [x.project + (x.agent ? " as " + x.agent : "") + ", ended " + new Date(x.ended).toLocaleString() + (x.words ? ": " + x.words : "")]),
+    el("span", { cls: "acts" }, [el("button", { type: "button", "data-fid": "a-back:" + fid + ":" + x.id, "aria-label": "Bring back the agent " + x.id + " of " + x.project, disabled: !!a.busy,
+      on: () => bringBack(host, machine, x) }, ["Bring back"])])]));
+  for (const k of Object.keys(chats)) {   // the chat of a session that is no more is closed
+    const c = chats[k];
+    if (c.host === host && c.machine === machine && !a.sessions.some((x) => x.id === c.id)) delete chats[k];
+  }
+  const project = el("input", { name: "project", required: "", maxlength: "140", autocomplete: "off", spellcheck: "false",
+    placeholder: "name or owner/name", "data-fid": "a-project:" + fid }, []);
+  const agent = el("select", { name: "agent", "data-fid": "a-agent:" + fid },
+    [el("option", { value: "" }, ["the project's own"]), ...knownAgents.map((n) => el("option", { value: n }, [n]))]);
+  const f = el("form", { cls: "row" }, [el("label", { cls: "grow" }, ["Project: a folder there, or a repository on GitHub", project]),
+    el("label", {}, ["Agent", agent]),
+    el("button", { type: "submit", cls: "main", "data-fid": "a-start:" + fid, disabled: !!(a.loading || a.busy) }, ["Start an agent"])]);
+  f.addEventListener("submit", (ev) => { ev.preventDefault(); startAgent(host, machine, project.value.trim(), agent.value); });
+  return [el("p", { cls: "lbl" }, ["Agents on " + where]), list,
+    ...(ended.length ? [el("p", { cls: "lbl" }, ["Ended on " + where + ", the newest first"]), el("ul", { cls: "plain" }, ended)] : []), f,
+    el("p", { cls: "dim" }, ["Chat reads an agent's conversation and sends it a message when it is idle; it is opened on the machine too: kit attach ID. A repository needs GitHub signed in there, an agent needs Claude signed in there."]),
+    ...autostartPart(host, machine), ...tasksPart(host, machine)];
+}
+// The tasks of a host or of one of its machines, kept by the kit there and read with its agents: one added, a task
+// that asked answered, the open tasks of a project given one after another, a new session each.
+const tasksPath = (host, machine, rest) =>
+  hostPath(host, (machine ? "/incus/instances/" + encodeURIComponent(machine) : "") + "/tasks" + (rest || ""));
+const lasts = (s) => s < 90 ? s + " s" : s < 5400 ? Math.round(s / 60) + " min" : s < 129600 ? Math.round(s / 3600) + " h" : Math.round(s / 86400) + " d";
+function tasksPart(host, machine) {
+  const a = agentsOf[host + "|" + machine], where = machine || host, fid = host + "/" + machine, t = a && a.tasks;
+  if (!t) return [];
+  const out = [el("p", { cls: "lbl" }, ["Tasks on " + where])];
+  if (t.error) return [...out, el("p", { cls: "note bad" }, ["The tasks of " + where + " are not read: " + t.error])];
+  if (t.kit === false) return [];   // no kit there: the agents' part says so, once
+  if (!t.lists) return [...out, el("p", { cls: "dim" }, ["The kit on " + where + " keeps no tasks yet: update it."])];
+  const off = !!(a.loading || a.busy);
+  if (!t.projects.length) out.push(el("p", { cls: "dim" }, ["No task on " + where + " yet."]));
+  for (const p of t.projects) {
+    const open = p.tasks.filter((x) => x.state === "open").length, pid = fid + ":" + p.project;
+    const done = p.tasks.filter((x) => x.state === "done"), waits = p.tasks.length - done.length;
+    const head = el("div", { cls: "row tproj" }, [el("strong", {}, [p.project]), el("span", { cls: "grow dim" }, [waits || p.more ? "" : "no task waits"])]);
+    const again = p.tasks.some((x) => x.state === "failed");   // a failed task is given again, by hand
+    let chosen = null;
+    const to = () => p.run || (chosen ? chosen.value : "");   // the agent one task is given to: the run's, or the one chosen here
+    if (p.run) {
+      head.append(el("span", { cls: "dim" }, ["its open tasks go to " + p.run + ", one after another"]),
+        el("button", { type: "button", "data-fid": "t-off:" + pid, disabled: off,
+          on: () => taskDo(host, machine, "/run", { project: p.project, agent: "" }, "No next task of " + p.project + " is given; the one given now goes to its end.") }, ["Give no next task"]));
+    } else if (open || again || p.more) {   // of the tasks not listed some may be open
+      const agent = chosen = el("select", { "aria-label": "The agent the tasks of " + p.project + " are given to", "data-fid": "t-agent:" + pid },
+        knownAgents.map((n) => el("option", { value: n }, [n])));
+      head.append(agent);
+      if (open || p.more) head.append(el("button", { type: "button", cls: "main", "data-fid": "t-run:" + pid, disabled: off || !knownAgents.length,
+        on: () => taskDo(host, machine, "/run", { project: p.project, agent: agent.value }, "The open tasks of " + p.project + " are given to " + agent.value + ", one after another.") },
+        [p.more ? "Give the open tasks, one after another" : open === 1 ? "Give the open task" : "Give the " + open + " open tasks, one after another"]));
+    }
+    // what is done with one task: its file shown, an open or a failed one given, one that is not done dropped. A
+    // task whose file the kit does not read has none: its row says why
+    const acts = (x) => {
+      if (x.state === "broken") return [];
+      const tid = pid + ":" + x.id, name = "task " + x.id + " of " + p.project, shown = !!(a.shown && a.shown[p.project + ":" + x.id]);
+      const out = [el("button", { type: "button", "data-fid": "t-show:" + tid, "aria-expanded": String(shown),
+        "aria-label": (shown ? "Hide the file of " : "Show the file of ") + name, on: () => taskShow(host, machine, p.project, x.id) }, [shown ? "Hide" : "Show"])];
+      if (x.state === "open" || x.state === "failed") out.push(el("button", { type: "button", "data-fid": "t-give:" + tid, disabled: off || !to(),
+        "aria-label": "Give " + name + " to the agent " + (p.run || "chosen for " + p.project),
+        on: () => { const who = to(); taskDo(host, machine, "/give", { project: p.project, id: x.id, agent: who }, "Task " + x.id + " of " + p.project + " is given to " + who + ": a new session works it."); } },
+        [p.run ? "Give to " + p.run : "Give"]));
+      if (x.state !== "done") out.push(el("button", { type: "button", cls: "stop", "data-fid": "t-drop:" + tid, disabled: off,
+        "aria-label": "Drop " + name, on: () => taskDrop(host, machine, p, x) }, ["Drop"]));
+      return out;
+    };
+    const file = (x) => {   // the task's file under its row, when it was asked for
+      const s = a.shown && a.shown[p.project + ":" + x.id];
+      if (!s) return null;
+      if (s.error) return el("li", { cls: "shown" }, [el("p", { cls: "note bad" }, [s.error])]);
+      if (s.text === undefined) return el("li", { cls: "shown" }, [el("p", { cls: "dim" }, ["Reading task " + x.id + " of " + p.project + " on " + where + "..."])]);
+      return el("li", { cls: "shown" }, [
+        s.cut ? el("p", { cls: "dim" }, ["The file is too long for the page: this is its end. Whole, on the machine: kit task show " + p.project + " " + x.id]) : null,
+        el("pre", { cls: "screen", tabindex: "0", "aria-label": "The file of task " + x.id + " of " + p.project + ", as the kit on " + where + " keeps it" }, [s.text])]);
+    };
+    const row = (x) => el("li", {}, [el("code", { cls: "mono" }, [String(x.id)]),
+      el("small", { cls: "chip" + (x.state === "asked" ? " warn" : x.state === "failed" || x.state === "broken" ? " hot" : "") },
+        [x.state + (x.state === "given" || x.state === "asked" ? " " + lasts(x.for) : "")]),
+      el("span", { cls: "grow" }, [x.goal]),
+      x.source ? el("span", { cls: "dim src" + (x.source.length > 40 ? " long" : ""), title: "Where the task is kept" },
+        [x.source.length > 120 ? x.source.slice(0, 119) + "\u2026" : x.source]) : null,
+      x.agent ? el("span", { cls: "dim" }, [x.agent]) : null,
+      acts(x).length ? el("span", { cls: "acts" }, acts(x)) : null]);
+    const list = el("ul", { cls: "plain tasks" }, []);
+    for (const x of p.tasks) {
+      if (x.state === "done") continue;
+      list.append(row(x));
+      const shown = file(x);
+      if (shown) list.append(shown);
+      if (x.state !== "asked") continue;
+      const said = el("textarea", { name: "text", required: "", rows: "3", "aria-label": "Your answer to task " + x.id + " of " + p.project, "data-fid": "t-answer:" + pid + ":" + x.id }, []);
+      const f = el("form", { cls: "ask" }, [
+        el("pre", { cls: "screen", tabindex: "0", "aria-label": "What task " + x.id + " of " + p.project + " asks" }, [x.asked || "It asked with no words: read the task on the machine, kit task show " + p.project + " " + x.id]),
+        said, el("button", { type: "submit", cls: "main", "data-fid": "t-send:" + pid + ":" + x.id, disabled: off }, ["Answer, and the task goes on"])]);
+      f.addEventListener("submit", (ev) => { ev.preventDefault();
+        taskDo(host, machine, "/answer", { project: p.project, id: x.id, text: said.value }, "Task " + x.id + " of " + p.project + " is answered.", "t-answer:" + pid + ":" + x.id); });
+      list.append(el("li", { cls: "ask" }, [f]));
+    }
+    out.push(head);
+    if (waits) out.push(list);
+    // the done ones are folded under their count: what waits for the owner (a question, a failure) is what he sees
+    if (done.length) out.push(el("details", { "data-fid": "t-done:" + pid }, [
+      el("summary", {}, [p.done + " done" + (p.done > done.length ? ", the last " + done.length + " shown" : "")]),
+      el("ul", { cls: "plain tasks" }, done.flatMap((x) => [row(x), file(x)]))]));
+    else if (p.done) out.push(el("p", { cls: "dim" }, [p.done + " done"]));
+    // a list too long for the page: the kit keeps the tasks that asked first, and counts the rest
+    if (p.more) out.push(el("p", { cls: "note" }, [p.more + (p.more === 1 ? " more task of " : " more tasks of ") + p.project
+      + " not listed here, the list is too long. On the machine: kit task list " + p.project]));
+  }
+  if (t.more) out.push(el("p", { cls: "note" }, [t.more + (t.more === 1 ? " more project has" : " more projects have")
+    + " tasks not listed here, the list is too long. On the machine: kit task list PROJECT"]));
+  const project = el("input", { name: "project", required: "", maxlength: "64", pattern: "[A-Za-z0-9][A-Za-z0-9._\\-]*", autocomplete: "off", spellcheck: "false",
+    list: "t-projects:" + fid, placeholder: "its name", "data-fid": "t-project:" + fid }, []);
+  const goal = el("textarea", { name: "goal", required: "", rows: "2", "data-fid": "t-goal:" + fid }, []);
+  const f = el("form", { cls: "row" }, [el("label", {}, ["Project", project]),
+    el("label", { cls: "grow" }, ["A new task: what is to be done, and how it is checked", goal]),
+    el("datalist", { id: "t-projects:" + fid }, t.projects.map((p) => el("option", { value: p.project }, []))),
+    el("button", { type: "submit", "data-fid": "t-add:" + fid, disabled: off }, ["Add a task"])]);
+  f.addEventListener("submit", (ev) => { ev.preventDefault();
+    taskDo(host, machine, "", { project: project.value.trim(), goal: goal.value }, "A task of " + project.value.trim() + " is added on " + where + ".", "t-goal:" + fid); });
+  out.push(f, el("p", { cls: "dim" }, ["A task is worked by a new session of the agent, which nobody watches: it goes to the task's end, and what it must ask is shown here."]));
+  // Tasks kept elsewhere (the open issues of a repository, the unticked boxes of a file) are taken into the kit's
+  // own list by the kit on the machine: one list to give from, and the page asks GitHub nothing.
+  const took = (got) => "On " + where + ": " + (String(got.output || "").split("\n").map((x) => x.trim()).filter(Boolean).join("; ") || "the kit said nothing");
+  const named = (id) => el("input", { name: "project", required: "", maxlength: "64", pattern: "[A-Za-z0-9][A-Za-z0-9._\\-]*", autocomplete: "off", spellcheck: "false",
+    list: "t-projects:" + fid, placeholder: "its name", "data-fid": id + fid }, []);
+  const ofIssues = named("t-iproject:"), ofBoxes = named("t-bproject:");
+  const repo = el("input", { name: "repo", maxlength: "140", pattern: "[A-Za-z0-9][A-Za-z0-9\\-]{0,38}/[A-Za-z0-9_][A-Za-z0-9._\\-]{0,99}", autocomplete: "off", spellcheck: "false",
+    placeholder: "the project's own", "data-fid": "t-repo:" + fid }, []);
+  // one label: gh reads a comma or a double quote in it as a list, and an empty list is every issue
+  const label = el("input", { name: "label", maxlength: "50", pattern: "[^,\"]*", title: "One label, with no comma and no double quote", autocomplete: "off",
+    placeholder: "every open issue", "data-fid": "t-label:" + fid }, []);
+  const file = el("input", { name: "file", required: "", maxlength: "250", autocomplete: "off", spellcheck: "false",
+    placeholder: "web/openspec/changes/menu/tasks.md", "data-fid": "t-file:" + fid }, []);
+  const issues = el("form", { cls: "row" }, [el("label", {}, ["Project", ofIssues]), el("label", { cls: "grow" }, ["Repository on GitHub, OWNER/NAME", repo]),
+    el("label", {}, ["Only the issues with the label", label]),
+    el("button", { type: "submit", "data-fid": "t-issues:" + fid, disabled: off }, ["Take the open issues"])]);
+  issues.addEventListener("submit", (ev) => { ev.preventDefault();
+    taskDo(host, machine, "/issues", { project: ofIssues.value.trim(), repo: repo.value.trim(), label: label.value.trim() }, took); });
+  const boxes = el("form", { cls: "row" }, [el("label", {}, ["Project", ofBoxes]),
+    el("label", { cls: "grow" }, ["A Markdown file on " + where + ", its path from the home folder", file]),
+    el("button", { type: "submit", "data-fid": "t-boxes:" + fid, disabled: off }, ["Take the unticked boxes"])]);
+  boxes.addEventListener("submit", (ev) => { ev.preventDefault();
+    taskDo(host, machine, "/boxes", { project: ofBoxes.value.trim(), file: file.value.trim() }, took); });
+  out.push(el("details", { "data-fid": "t-take:" + fid }, [el("summary", {}, ["Take tasks from a list kept elsewhere"]),
+    issues, el("p", { cls: "dim" }, ["Each open issue becomes an open task that names it; the agent reads the issue itself, as " + where
+      + " is signed in to GitHub. From a public repository only the issues of a label are taken: anyone can open an issue there, and a task's words go to an agent nobody watches."]),
+    boxes, el("p", { cls: "dim" }, ["Each unticked box becomes an open task. Taking again is safe: an issue or a box that is a task already is left."])]));
+  return out;
+}
+// One change of the tasks, then the list read again; said: the words when it went well, or what makes them of the
+// kit's answer; fid: a field of the form that was sent, cleaned when it went well.
+async function taskDo(host, machine, rest, body, said, fid) {
+  const where = machine || host, a = agentsOf[host + "|" + machine];
+  if (!a || a.busy) return;
+  a.busy = true; paintHost(host);
+  try {
+    const got = await call(null, "POST", tasksPath(host, machine, rest), body);
+    if (got.return === 0) {
+      hostsSay(typeof said === "function" ? said(got) : said);   // an import says what the kit counted
+      const field = fid && [...document.querySelectorAll("[data-fid]")].find((n) => n.dataset.fid === fid);
+      cleanForm(field && field.form);
+    }
+    else hostsSay("The kit on " + where + " did not do it: " + got.said, true);
+  } catch (e) { hostsSay(e.message, true); }
+  a.busy = false;
+  await loadAgents(host, machine);
+}
+// The projects that start with the machine, as the kit there keeps them (kit autostart): read when the part is first
+// opened, a project marked with its own agent or with agents named (a session each) or no more, those marked
+// started now. The centre keeps none of it.
+const autostartPath = (host, machine, rest) =>
+  hostPath(host, (machine ? "/incus/instances/" + encodeURIComponent(machine) : "") + "/autostart" + (rest || ""));
+async function loadAutostart(host, machine) {
+  const a = agentsOf[host + "|" + machine];
+  if (!a) return;
+  const s = a.autostart = Object.assign(a.autostart || {}, { loading: true });
+  paintHost(host);
+  try { s.got = await call(null, "GET", autostartPath(host, machine)); s.error = ""; }
+  catch (e) { s.error = e.message || "no answer"; }
+  s.loading = false;
+  paintHost(host);
+}
+async function autostartDo(host, machine, rest, body, said) {
+  const where = machine || host, a = agentsOf[host + "|" + machine], s = a && a.autostart;
+  if (!s || s.busy) return;
+  s.busy = true; paintHost(host);
+  try {
+    const got = await call(null, "POST", autostartPath(host, machine, rest), body);
+    if (got.return === 0) hostsSay(typeof said === "function" ? said(got) : said);
+    else hostsSay("The kit on " + where + " did not do it: " + got.said, true);
+  } catch (e) { hostsSay(e.message, true); }
+  s.busy = false;
+  await loadAutostart(host, machine);
+  if (rest === "/run") await loadAgents(host, machine);   // the sessions it started
+}
+function autostartPart(host, machine) {
+  const a = agentsOf[host + "|" + machine], where = machine || host, fid = host + "/" + machine, s = a.autostart;
+  const kids = [el("summary", {}, ["Starts with the machine"])];
+  const again = () => el("button", { type: "button", "data-fid": "as-read:" + fid, disabled: !!(s && (s.loading || s.busy)),
+    on: () => loadAutostart(host, machine) }, ["Read again"]);
+  const got = s && s.got;
+  if (!s) kids.push(el("p", { cls: "dim" }, ["Read from the kit on " + where + " when this is opened."]));
+  else if (s.loading && !got) kids.push(el("p", { cls: "dim" }, ["Asking the kit on " + where + "..."]));
+  else if (s.error) kids.push(el("p", { cls: "note bad" }, ["Which projects start with " + where + " is not read: " + s.error]), again());
+  else if (got.kit === false) kids.push(el("p", { cls: "dim" }, ["No kit on " + where + " yet: install it first."]));
+  else if (!got.lists) kids.push(el("p", { cls: "dim" }, ["The kit on " + where + " does not say which projects start with the machine: update it."]));
+  else {
+    const off = !!(s.loading || s.busy), set = (p, value, said) => autostartDo(host, machine, "", { project: p, autostart: value }, said);
+    const list = el("ul", { cls: "plain" }, []);
+    if (!got.projects.length) list.append(el("li", { cls: "dim" }, ["No project in the kit's config on " + where + " yet: a project is in it once it was started there."]));
+    for (const p of got.projects) {
+      const v = p.autostart, pid = fid + ":" + p.project, acts = [];
+      const chips = v === false ? [el("small", { cls: "chip" }, ["off"])] : v === true ? [el("small", { cls: "chip warn" }, ["starts, as its own agent"])]
+        : [el("small", { cls: "chip warn" }, ["starts as"]), ...v.map((n) => el("button", { type: "button", "data-fid": "as-drop:" + pid + ":" + n, disabled: off,
+          "aria-label": "Take " + n + " off the agents " + p.project + " starts as", title: "Take " + n + " off",
+          on: () => set(p.project, v.length > 1 ? v.filter((x) => x !== n) : false, p.project + (v.length > 1 ? " starts without " + n + "." : " starts no more with " + where + ".")) },
+          [n + " \u00d7"]))];
+      if (v === false || Array.isArray(v)) {
+        const left = got.agents.filter((n) => !(Array.isArray(v) && v.includes(n)));
+        const pick = el("select", { "aria-label": "The agent " + p.project + " starts as", "data-fid": "as-agent:" + pid },
+          [...(v === false ? [el("option", { value: "" }, ["its own agent"])] : []), ...left.map((n) => el("option", { value: n }, [n]))]);
+        if (v === false || left.length) acts.push(pick, el("button", { type: "button", cls: v === false ? "main" : "", "data-fid": "as-on:" + pid, disabled: off,
+          on: () => { const n = pick.value; set(p.project, n ? (Array.isArray(v) ? [...v, n] : [n]) : true,
+            p.project + " starts with " + where + (n ? ", as " + n : "") + "."); } }, [v === false ? "Start it with the machine" : "Add"]));
+      }
+      if (v !== false) acts.push(el("button", { type: "button", cls: "stop", "data-fid": "as-off:" + pid, disabled: off,
+        "aria-label": p.project + " starts no more with the machine", on: () => set(p.project, false, p.project + " starts no more with " + where + ".") }, ["No more"]));
+      list.append(el("li", {}, [el("strong", {}, [p.project]), ...chips, el("span", { cls: "grow" }, []), el("span", { cls: "acts" }, acts)]));
+    }
+    const ran = (r) => "On " + where + ": " + (String(r.output || "").split("\n").map((x) => x.trim()).filter(Boolean).join("; ") || "nothing to start");
+    // each session a start begins is paid for: the page asks first, naming the host and the projects
+    const marked = got.projects.filter((p) => p.autostart !== false).map((p) => p.project);
+    kids.push(list, el("div", { cls: "row" }, [
+      el("button", { type: "button", "data-fid": "as-run:" + fid, disabled: off || !marked.length,
+        on: () => { if (window.confirm("Start the sessions of " + marked.join(", ") + " on " + where + "? A project with a session running is left."))
+          autostartDo(host, machine, "/run", undefined, ran); } }, ["Start them now"]), again()]),
+      el("p", { cls: "dim" }, ["A project marked here starts when " + where + " starts, a session for each agent named; one that runs is left. Start them now does the same at once. The kit on " + where + " keeps it in its config: kit autostart list."]));
+  }
+  const box = el("details", { "data-fid": "as-box:" + fid }, kids);
+  box.addEventListener("toggle", () => { if (box.open && !agentsOf[host + "|" + machine].autostart) loadAutostart(host, machine); });
+  return [box];
+}
+// autostart:end
+// The file of one task, as the kit there keeps it: read when it is asked for, and again with each reading of the list.
+// Two readings of one file may answer out of order: the one asked last is shown.
+const taskTurn = new WeakMap();   // the place of a shown file -> the number of its last reading
+async function readTask(host, machine, project, id) {
+  const a = agentsOf[host + "|" + machine], where = machine || host, s = a && a.shown && a.shown[project + ":" + id];
+  if (!s) return;
+  const turn = (taskTurn.get(s) || 0) + 1;
+  taskTurn.set(s, turn);
+  try {
+    const got = await call(null, "GET", tasksPath(host, machine, "/" + encodeURIComponent(project) + "/" + id));
+    if (taskTurn.get(s) !== turn) return;
+    if (got.return === 0) Object.assign(s, { text: got.output, cut: !!got.cut, error: "" });
+    else s.error = "The kit on " + where + " did not show task " + id + " of " + project + ": " + got.said;
+  } catch (e) { if (taskTurn.get(s) === turn) s.error = "Task " + id + " of " + project + " is not read: " + e.message; }
+}
+async function taskShow(host, machine, project, id) {
+  const a = agentsOf[host + "|" + machine], key = project + ":" + id;
+  if (!a) return;
+  a.shown = a.shown || {};
+  const hide = !!a.shown[key];
+  if (hide) delete a.shown[key];
+  else a.shown[key] = {};
+  paintHost(host);
+  if (hide) return;
+  await readTask(host, machine, project, id);
+  paintHost(host);
+}
+// A drop is asked first: the kit has no word that takes it back. What becomes of a session that works the task is
+// said, since the kit closes it only in a run.
+async function taskDrop(host, machine, p, x) {
+  const where = machine || host;
+  // in a run the kit closes the session a dropped task was last given to, whatever the task's state; outside one it closes none
+  const works = p.run ? (!x.agent ? "" : " " + p.project + " is in a run: the session this task was last given to is closed, if it is still open"
+      + (x.state === "given" ? ", and the next open task of " + p.project + ", if there is one, is given to " + p.run + "." : "."))
+    : x.state === "given" ? " The session that works it is not stopped, and what it answers is no longer written into the task: stop it among the agents of " + where + "."
+    : x.state === "asked" ? " The session that asked is not stopped: stop it among the agents of " + where + "."
+    : x.agent ? " The session it was last given to is not stopped, if it is still open: stop it among the agents of " + where + "."
+    : "";
+  const from = x.source ? " It came from " + (x.source.length > 80 ? x.source.slice(0, 79) + "\u2026" : x.source) + ": when tasks are taken from there again, it is a new task." : "";
+  if (!window.confirm("Drop task " + x.id + " of " + p.project + " on " + where + "? It leaves this list and is given to no agent; its file is kept there."
+    + " The kit has no word that takes a drop back." + works + from)) return;
+  await taskDo(host, machine, "/drop", { project: p.project, id: x.id }, "Task " + x.id + " of " + p.project + " is dropped; its file is kept on " + where + ".");
+}
+async function startAgent(host, machine, project, agent) {
+  const where = machine || host;
+  const a = agentsOf[host + "|" + machine];
+  let done = false;
+  if (!a) return done;
+  if (a.busy) { hostsSay("A start or a stop is running on " + where + ": wait for its end.", true); return done; }
+  a.busy = true; paintHost(host);   // one start at a time: the button is off until the kit answers
+  hostsSay("Starting an agent in " + project + " on " + where + "...");
+  try {
+    const got = await call(null, "POST", agentsPath(host, machine), { project, agent });
+    if (got.return === 0) {
+      hostsSay("An agent is started in " + project + " on " + where + ".");
+      const field = [...document.querySelectorAll("[data-fid]")].find((n) => n.dataset.fid === "a-project:" + host + "/" + machine);
+      cleanForm(field && field.form);
+      done = true;
+    }
+    else hostsSay("The kit on " + where + " did not start it: " + got.said, true);
+  } catch (e) { hostsSay(e.message, true); }
+  a.busy = false;
+  await loadAgents(host, machine);
+  return done;
+}
+// Create agent: one form for every place an agent can run. The places are the hosts the centre reaches that have
+// the kit, the running machines of each Incus, and a new machine on each Incus (made by that host's own form).
+// A place's value is JSON: {host, machine} of a place that is there, {make: HOST} of a machine to be made, so no
+// name of a host can be read as the other kind.
+function agentPlaces() {
+  const out = [];
+  const signs = (r) => [r.claude === "out" ? "Claude is not signed in" : r.claude === "late" ? "Claude's sign-in is not known" : r.claude === "" ? "no Claude Code" : "",
+    r.github === "out" ? "GitHub is not signed in" : r.github === "late" ? "GitHub's sign-in is not known" : r.github === "" ? "no gh" : ""].filter(Boolean);
+  for (const h of hostList) {
+    const live = hostLive[h.name], r = live && live.d && live.d.reached;
+    if (r && r.ok && r.kit) out.push({ value: JSON.stringify({ host: h.name, machine: "" }), text: h.name + (signs(r).length ? " (" + signs(r).join(", ") + ")" : "") });
+    for (const m of (live && live.machines) || []) {
+      if (m.status === "Running") out.push({ value: JSON.stringify({ host: h.name, machine: m.name }), text: m.name + ", a machine of " + h.name + " (its sign-ins are not checked)" });
+    }
+    if (h.provider && live && live.d && live.d.trusted && live.d.trusted.ok && live.d.trusted.trusted) {
+      out.push({ value: JSON.stringify({ make: h.name }), text: "a new machine on " + h.name });
+    }
+  }
+  return out;
+}
+function placeName(value) {
+  let at = {};
+  try { at = JSON.parse(value) || {}; } catch (e) { at = {}; }
+  return at.make ? "a new machine on " + at.make : at.machine || at.host || "the place";
+}
+let agentPlaceGone = "";   // the place that was chosen and is no place now, until another is chosen
+function agentNewFill() {
+  const f = $("agent-new"), place = f.elements.place, agent = f.elements.agent, was = [place.value, agent.value];
+  const places = agentPlaces();
+  if (was[0]) agentPlaceGone = places.some((x) => x.value === was[0]) ? "" : placeName(was[0]);
+  // a place that is gone is never changed for another without a word: the owner chooses again
+  const first = !places.length ? [{ value: "", text: "no place yet: add a host, or install the kit on one" }]
+    : agentPlaceGone ? [{ value: "", text: "choose where it runs" }] : [];
+  place.replaceChildren(...first.concat(places).map((x) => el("option", { value: x.value }, [x.text])));
+  agent.replaceChildren(el("option", { value: "" }, ["the project's own"]), ...knownAgents.map((n) => el("option", { value: n }, [n])));
+  place.value = agentPlaceGone || !was[0] ? place.options[0].value : was[0];
+  if ([...agent.options].some((o) => o.value === was[1])) agent.value = was[1];
+  const gone = $("agent-new-gone");
+  gone.hidden = !agentPlaceGone;
+  gone.textContent = agentPlaceGone ? agentPlaceGone + " is no place for an agent now (not reached, no kit, or not running): choose where it runs." : "";
+}
+function agentNewShow(on) {
+  $("agent-new-box").hidden = !on;
+  $("agent-new-open").setAttribute("aria-expanded", on ? "true" : "false");
+  if (on) { agentNewFill(); $("agent-new").elements.project.focus(); }
+}
+async function agentNewSend() {
+  const f = $("agent-new"), go = f.querySelector("button[type=submit]");
+  if (!f.checkValidity() || !f.elements.place.value) { f.reportValidity(); return; }
+  const at = JSON.parse(f.elements.place.value), project = f.elements.project.value.trim(), agent = f.elements.agent.value;
+  if (at.make) {   // the machine is made by its host's own form, opened here; the agent is created when it is there
+    const card = [...$("hosts-list").children].find((c) => c.dataset.host === at.make);
+    const make = card && [...card.querySelectorAll("details")].find((d) => d.querySelector("summary").textContent === "Make a machine");
+    if (!make) { hostsSay("The host " + at.make + " makes no machines now.", true); return; }
+    make.open = true;
+    make.scrollIntoView({ block: "center" });
+    const first = make.querySelector("input, select");
+    if (first) first.focus();
+    hostsSay("Make the machine on " + at.make + " with the kit in it. When it runs, choose it here and create the agent of " + project + ".");
+    return;
+  }
+  const host = at.host, machine = at.machine, key = host + "|" + machine;
+  go.disabled = true;
+  try {
+    // asked each time: what was read before may be of a machine that had no kit then, or of a host not reached then
+    await loadAgents(host, machine);
+    if (agentsOf[key].error) hostsSay("The agents of " + (machine || host) + " are not read: " + agentsOf[key].error, true);
+    else if (!agentsOf[key].kit) hostsSay("No kit on " + (machine || host) + " yet: install it first.", true);
+    else if (await startAgent(host, machine, project, agent)) { f.reset(); agentNewShow(false); }
+  } finally { go.disabled = false; }
+}
+$("agent-new-open").addEventListener("click", () => agentNewShow($("agent-new-box").hidden));
+$("agent-new-close").addEventListener("click", () => agentNewShow(false));
+$("agent-new").elements.place.addEventListener("change", (ev) => {
+  if (ev.target.value) { agentPlaceGone = ""; $("agent-new-gone").hidden = true; }
+});
+$("agent-new").addEventListener("submit", (ev) => { ev.preventDefault(); agentNewSend(); });
+async function stopAgent(host, machine, x) {
+  const where = machine || host;
+  if (!window.confirm("Stop the agent " + x.id + " of " + x.project + " on " + where + "? Its conversation stays on the machine.")) return;
+  const a = agentsOf[host + "|" + machine];
+  if (!a || a.busy) return;
+  a.busy = true; paintHost(host);
+  try {
+    const got = await call(null, "DELETE", agentsPath(host, machine, "/" + encodeURIComponent(x.id)));
+    if (got.return === 0) hostsSay("The agent " + x.id + " on " + where + " is stopped.");
+    else hostsSay("The kit on " + where + " did not stop it: " + got.said, true);
+  } catch (e) { hostsSay(e.message, true); }
+  a.busy = false;
+  await loadAgents(host, machine);
+}
+// A restart is asked first: the session starts anew with its conversation, and a tool call at work is ended.
+async function restartAgent(host, machine, x) {
+  const where = machine || host;
+  if (!window.confirm("Restart the agent " + x.id + " of " + x.project + " on " + where + "? It starts anew and goes on with its conversation; a tool call at work is ended.")) return;
+  const a = agentsOf[host + "|" + machine];
+  if (!a || a.busy) return;
+  a.busy = true; paintHost(host);
+  try {
+    const got = await call(null, "POST", agentsPath(host, machine, "/" + encodeURIComponent(x.id) + "/restart"));
+    if (got.return === 0) hostsSay("The agent " + x.id + " on " + where + " is started anew.");
+    else hostsSay("The kit on " + where + " did not restart it: " + got.said, true);
+  } catch (e) { hostsSay(e.message, true); }
+  a.busy = false;
+  await loadAgents(host, machine);
+}
+// An agent that ended is brought back by kit restart ID on its machine (past-sessions): a new tmux session of the same
+// ID that goes on with its own conversation. Asked first, as a restart is.
+async function bringBack(host, machine, x) {
+  const where = machine || host;
+  if (!window.confirm("Bring back the agent " + x.id + " of " + x.project + " on " + where + "? It starts again and goes on with its own conversation.")) return;
+  const a = agentsOf[host + "|" + machine];
+  if (!a || a.busy) return;
+  a.busy = true; paintHost(host);
+  try {
+    const got = await call(null, "POST", agentsPath(host, machine, "/" + encodeURIComponent(x.id) + "/restart"));
+    if (got.return === 0) hostsSay("The agent " + x.id + " on " + where + " is brought back.");
+    else hostsSay("The kit on " + where + " did not bring it back: " + got.said, true);
+  } catch (e) { hostsSay(e.message, true); }
+  a.busy = false;
+  await loadAgents(host, machine);
+}
+// The chat of a session (decision 22): its conversation read by kit chat while it is open, what is new every few
+// seconds; a message sent by kit say, which types it only when the session is idle. The text stays in its box until
+// it is sent.
+const chats = {};   // "HOST|MACHINE|ID" -> {host, machine, id, project, messages, conversation, next, more, state, error, said}
+const CHAT_EVERY = 3000, CHAT_KEEP = 400, NOT_IDLE = 75, CHAT_WAIT_MOST = 60000;
+const chatKey = (host, machine, sid) => host + "|" + machine + "|" + sid;
+const STATES = { idle: "is idle: a message goes at once", busy: "is at work: a message waits until it is idle",
+  waiting: "waits at a question: answer it in Remote Control or on the machine", shell: "has a command at work in the background: a message waits" };
+function chatToggle(host, machine, x) {
+  const k = chatKey(host, machine, x.id);
+  if (chats[k]) delete chats[k];
+  else chats[k] = { host, machine, id: x.id, project: x.project, messages: null, conversation: null, next: 0, more: 0,
+    state: null, error: "", said: "", stick: true, top: 0, failed: 0, again: 0 };
+  paintHost(host);
+  if (chats[k]) chatRead(k);
+}
+async function chatRead(k) {
+  const c = chats[k];
+  if (!c || c.reading) return;
+  c.reading = true;
+  const after = c.conversation ? "/" + c.conversation + ":" + c.next : "";   // its words are letters, digits, - and :
+  let changed = false;
+  try {
+    const got = await call(null, "GET", agentsPath(c.host, c.machine, "/" + encodeURIComponent(c.id) + "/chat" + after));
+    if (chats[k] !== c) return;
+    if (got.return === 0) {
+      // another conversation (a /clear, a new session), or the kit read the file from its start again: all anew
+      const fresh = got.conversation !== c.conversation || c.messages === null || (got.messages.length > 0 && got.messages[0].at < c.next);
+      changed = fresh || got.messages.length > 0 || got.more > 0 || got.state !== c.state || !!c.error;
+      // what came since the last read and is not given (more than the kit prints at once) is said where it was
+      const all = (fresh ? [] : c.messages).concat(!fresh && got.more ? [{ gap: got.more }] : [], got.messages);
+      const drop = Math.max(0, all.length - CHAT_KEEP);
+      c.more = (fresh ? got.more : c.more) + all.slice(0, drop).reduce((n, m) => n + (m.gap || 1), 0);
+      if (got.state !== c.state) c.said = "";   // what the last send got holds until the session changes
+      Object.assign(c, { messages: all.slice(drop), conversation: got.conversation, next: got.next, state: got.state, error: "", failed: 0 });
+    } else {
+      changed = true;
+      c.error = "The kit on " + (c.machine || c.host) + " did not read the conversation: " + got.said;
+      c.failed++;
+    }
   } catch (e) {
-    $("incus-error").textContent = e.message;
-    $("incus-error").hidden = false;
+    if (chats[k] !== c) return;
+    changed = c.error !== e.message;
+    c.error = e.message;
+    c.failed++;
+  } finally {
+    c.reading = false;
+    c.again = Date.now() + (c.failed ? Math.min(CHAT_WAIT_MOST, CHAT_EVERY * 2 ** c.failed) : 0);   // a host that fails is asked less often
+  }
+  if (changed) paintChat(k);
+}
+function paintChat(k) {   // the chat alone, so a text being typed in its box is not touched
+  const c = chats[k], box = [...document.querySelectorAll("[data-chat]")].find((n) => n.dataset.chat === k);
+  if (!c || !box) return;
+  box.querySelector(".log").replaceWith(chatLog(k));
+  box.querySelector(".state").replaceWith(chatState(c));
+}
+function chatLog(k) {
+  const c = chats[k];
+  const log = el("div", { cls: "log", role: "log", tabindex: "0", "aria-label": "The conversation of the agent " + c.id }, []);
+  if (c.error) log.append(el("p", { cls: "note bad" }, [c.error]));
+  if (c.messages === null) log.append(el("p", { cls: "dim" }, ["Reading the conversation..."]));
+  else if (!c.conversation) log.append(el("p", { cls: "dim" }, ["No conversation yet: the session has not begun one, or it is not read from its process."]));
+  else if (!c.messages.length) log.append(el("p", { cls: "dim" }, ["No message yet."]));
+  if (c.more) log.append(el("p", { cls: "dim" }, [c.more + " earlier messages are not shown: open the session to read them."]));
+  let last = null;
+  for (const m of c.messages || []) {
+    if (m.gap) {
+      log.append(el("p", { cls: "dim" }, [m.gap + (m.gap === 1 ? " message came here that is" : " messages came here that are") + " not shown: open the session to read them."]));
+      last = null;
+      continue;
+    }
+    if (!last || m.who === "you" || last.who === "you") {   // the agent's text and its tool calls, one after another, are one block
+      last = { who: m.who, n: el("div", { cls: "msg " + m.who }, [el("span", { cls: "who dim" }, [(m.who === "you" ? "you" : "agent") + (m.time ? " " + m.time.slice(11, 16) : "")])]) };
+      log.append(last.n);
+    }
+    if (m.text) last.n.append(el("p", {}, [m.text + (m.cut ? " [cut]" : "")]));
+    for (const x of m.tools) last.n.append(el("p", { cls: "tool" }, [x]));
+    if (m.pictures) last.n.append(el("p", { cls: "tool" }, [m.pictures === 1 ? "a picture, not shown" : m.pictures + " pictures, not shown"]));
+  }
+  log.addEventListener("scroll", () => { c.top = log.scrollTop; c.stick = log.scrollTop + log.clientHeight >= log.scrollHeight - 8; });
+  requestAnimationFrame(() => { log.scrollTop = c.stick ? log.scrollHeight : c.top; });
+  return log;
+}
+function chatState(c) {   // what the last send got, and the state Claude Code gives its process
+  return el("span", { cls: "state grow " + (c.said && c.said.bad ? "note bad" : "dim"), role: "status" },
+    [(c.said ? c.said.text + " " : "") + (c.state ? (STATES[c.state] ? "The agent " + STATES[c.state] : "The agent's state: " + c.state) + "." : "")]);
+}
+function chatPart(k) {
+  const c = chats[k];
+  const text = el("textarea", { name: "say", rows: "3", maxlength: "40000", spellcheck: "true", placeholder: "A message to " + c.id + " (Ctrl+Enter sends it)",
+    "data-fid": "chat-text:" + k, "aria-label": "A message to the agent " + c.id }, []);
+  const send = el("button", { type: "submit", cls: "main", "data-fid": "chat-send:" + k, disabled: !!c.sending }, [c.sending ? "Sending..." : "Send"]);
+  const f = el("form", {}, [text, el("div", { cls: "row" }, [chatState(c), send])]);
+  f.addEventListener("submit", (ev) => { ev.preventDefault(); chatSend(k, text); });
+  text.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); f.requestSubmit(); } });
+  return el("div", { cls: "chat", "data-chat": k }, [chatLog(k), f,
+    el("p", { cls: "dim" }, ["As if typed there: a text that begins with / is a command of Claude Code (/compact, /clear, /exit); one that begins with ! is not sent."])]);
+}
+async function chatSend(k, box) {
+  const c = chats[k], text = box.value;
+  if (!c || c.sending || !text.trim()) return;
+  c.sending = true; c.said = "";
+  paintHost(c.host);
+  try {
+    const got = await call(null, "POST", agentsPath(c.host, c.machine, "/" + encodeURIComponent(c.id) + "/say"), { text });
+    if (got.return === 0) {
+      c.said = { text: "Sent." };
+      // the box is emptied only when it holds what was sent: what was typed while it went stays
+      for (const n of document.querySelectorAll("[data-fid]")) if (n.dataset.fid === "chat-text:" + k && n.value === text) { n.value = ""; delete n.dataset.dirty; }
+      c.stick = true;
+    } else if (got.return === NOT_IDLE) c.said = { text: "Not sent: the agent is not idle (at work, at a question, or a message typed there and not sent). The text is kept here.", bad: true };
+    else c.said = { text: "Not sent: " + got.said, bad: true };
+  } catch (e) { c.said = { text: "Not sent: " + e.message, bad: true }; }
+  c.sending = false;
+  paintHost(c.host);
+  chatRead(k);
+}
+setInterval(() => {   // the open chats on the screen read what is new, while the page is seen
+  if (document.hidden || document.body.dataset.page !== "hosts") return;
+  const shown = new Set([...document.querySelectorAll("[data-chat]")].map((n) => n.dataset.chat));
+  for (const k of Object.keys(chats)) if (shown.has(k) && Date.now() >= chats[k].again) chatRead(k);
+}, CHAT_EVERY);
+async function removeHost(name) {
+  if (!window.confirm("Remove " + name + " from the list? Its machines, its kit and the centre's files for it stay as they are.")) return;
+  try {
+    await call(null, "DELETE", hostPath(name));
+    delete hostLive[name]; delete hostOut[name];
+    hostsSay(name + " is off the list.");
+  } catch (e) { hostsSay(e.message, true); }
+  await loadHosts();
+}
+function hostAddFields() {
+  const f = $("host-add");
+  for (const n of f.querySelectorAll("[data-for]")) {
+    const [key, value] = n.dataset.for.split("=");
+    n.hidden = f.elements[key].value !== value;
+    for (const i of n.querySelectorAll("input")) i.disabled = n.hidden;
+  }
+}
+$("hosts-refresh").addEventListener("click", () => loadHosts());
+$("host-add").elements.access.addEventListener("change", hostAddFields);
+$("host-add").elements.provider.addEventListener("change", hostAddFields);
+$("host-add").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const f = $("host-add"), v = (n) => f.elements[n].value.trim();
+  if (!f.checkValidity()) { f.reportValidity(); return; }
+  const body = { name: v("name"), access: v("access"), provider: v("provider") };
+  if (body.access === "ssh") { body.address = v("address"); body.user = v("user"); body.port = v("port"); body.jump = v("jump"); }
+  if (body.provider) { body.url = v("url"); body.project = v("project"); }
+  try {
+    await call(null, "POST", "/hosts", body);
+    f.reset();
+    hostAddFields();
+    $("host-add-error").hidden = true;
+    hostAddShow(false);
+    hostsSay("Added " + body.name + ".");
+    await loadHosts();
+  } catch (e) {
+    $("host-add-error").textContent = e.message;
+    $("host-add-error").hidden = false;
   }
 });
+hostAddFields();
+function hostAddShow(on) {
+  $("host-add-box").hidden = !on;
+  $("host-add-open").setAttribute("aria-expanded", on ? "true" : "false");
+  if (on) $("host-add").elements.name.focus();
+}
+$("host-add-open").addEventListener("click", () => hostAddShow($("host-add-box").hidden));
+
+// The projects of every host in one list (design decisions 1 and 10): what the kit of each host, and of each running
+// machine of an Incus that was asked, says of its agents and its tasks, by project. A project names its host. The
+// list is made of what Hosts read; only "Ask" asks more: the running machines that were not asked yet.
+const TASK_STATES = ["asked", "failed", "broken", "given", "open"];
+function projectRows(hosts, live, agents) {
+  const rows = [], unread = [], toAsk = [];
+  for (const h of hosts) {
+    const l = live[h.name], d = l && l.d, places = [];
+    if (!l) { unread.push(h.name + ": being asked."); continue; }
+    if (!d) { unread.push(h.name + ": not read: " + (l.error || "no answer")); continue; }
+    if (h.access) {
+      const r = d.reached || {};
+      if (!r.ok) unread.push(h.name + ": the centre does not reach it: " + (r.error || "no answer"));
+      else if (!r.kit) unread.push(h.name + ": no kit there yet.");
+      else places.push("");
+    }
+    if (h.provider && l.error) unread.push(h.name + ": its machines are not read: " + l.error);
+    for (const m of l.machines) if (m.status === "Running") places.push(m.name);
+    for (const machine of places) {
+      const a = agents[h.name + "|" + machine], where = machine ? machine + " on " + h.name : h.name;
+      if (!a) { toAsk.push({ host: h.name, machine }); continue; }
+      if (a.sessions === null) { unread.push(where + ": being asked."); continue; }
+      if (a.error) { unread.push(where + ": its agents are not read: " + a.error); continue; }
+      if (!a.kit) continue;   // a machine with no kit holds no project of the kit
+      const by = {};
+      const row = (name) => by[name] || (by[name] = { project: name, host: h.name, machine, where, agents: 0, done: 0, more: 0,
+        tasks: false, asked: 0, failed: 0, broken: 0, given: 0, open: 0 });
+      for (const x of a.sessions) row(x.project).agents += 1;
+      const t = a.tasks;
+      if (t && t.error) unread.push(where + ": its tasks are not read: " + t.error);
+      else if (t && t.lists) {
+        for (const p of t.projects) {
+          const r = row(p.project);
+          r.tasks = true; r.done = p.done || 0; r.more = p.more || 0;
+          for (const x of p.tasks) if (TASK_STATES.includes(x.state)) r[x.state] += 1;
+        }
+        if (t.more) unread.push(where + ": " + t.more + (t.more === 1 ? " more project" : " more projects") + ", the list of its tasks is too long.");
+      }
+      rows.push(...Object.values(by));
+    }
+  }
+  const first = (r) => r.asked ? 0 : r.failed || r.broken ? 1 : r.given ? 2 : r.agents ? 3 : r.open ? 4 : 5;
+  rows.sort((a, b) => first(a) - first(b) || a.project.localeCompare(b.project) || a.where.localeCompare(b.where));
+  return { rows, unread, toAsk };
+}
+function projectWords(r) {
+  const out = [r.agents ? r.agents + (r.agents === 1 ? " agent runs" : " agents run") : "no agent runs"];
+  for (const s of ["failed", "broken", "given", "open"]) if (r[s]) out.push(r[s] + " " + s);
+  if (r.done) out.push(r.done + " done");
+  if (r.more) out.push(r.more + " more not listed");
+  if (r.tasks && !(r.asked + r.failed + r.broken + r.given + r.open + r.done + r.more)) out.push("no task");
+  return out.join(", ");
+}
+function projectRow(r) {
+  return el("li", {}, [el("strong", {}, [r.project]), el("small", { cls: "chip" }, [r.where]),
+    r.asked ? el("small", { cls: "chip warn" }, [r.asked === 1 ? "1 task asks you" : r.asked + " tasks ask you"]) : null,
+    el("span", { cls: "grow dim" }, [projectWords(r)]),
+    el("button", { type: "button", "data-fid": "p-show:" + r.host + "/" + r.machine + ":" + r.project,
+      "aria-label": "Show " + r.project + " on " + r.where, on: () => showPlace(r.host, r.machine) }, ["Show on its host"])]);
+}
+function projectsRest(unread, toAsk) {
+  const out = [];
+  if (toAsk.length) out.push(el("div", { cls: "row" }, [
+    el("span", { cls: "grow dim" }, [(toAsk.length === 1 ? "A running machine was not asked for its projects: "
+      : toAsk.length + " running machines were not asked for their projects: ") + toAsk.map((x) => x.machine + " on " + x.host).join(", ") + "."]),
+    el("button", { type: "button", "data-fid": "p-ask", on: () => askPlaces(toAsk) }, [toAsk.length === 1 ? "Ask it" : "Ask them"])]));
+  if (unread.length) out.push(el("p", { cls: "lbl" }, ["Not in this list"]),
+    el("ul", { cls: "plain" }, unread.map((t) => el("li", { cls: "dim" }, [t]))));
+  return out;
+}
+// The hosts as the rows of one list on Hosts, above their cards (decision 11; DESIGN.md: a row a machine, its
+// details under the list): each with its kind, its address, its state and its projects, and Show for its card.
+// Made of what Hosts reads, as Projects is; the designer's pass of the look is 4.5.
+function hostKind(h) {
+  const out = [];
+  if (h.access) out.push(h.access === "ssh" ? "over ssh" : "this machine");
+  if (h.provider) out.push(h.provider === "incus" ? "Incus: makes machines" : h.provider);
+  return out.join(", ");
+}
+function hostAddress(h) {
+  if (h.access === "ssh") return h.user + "@" + h.address + (h.port ? ":" + h.port : "");
+  if (h.provider) return String(h.url || "").replace(/^https:\/\//, "");
+  return "";
+}
+function hostState(h, l) {   // [{text, cls}]: what the centre knows of the host, a chip each
+  if (!l) return [{ text: "being asked", cls: "chip" }];
+  const d = l.d, out = [];
+  if (!d) return [{ text: "not read", cls: "chip hot" }];
+  if (h.access) {
+    const r = d.reached || {};
+    out.push(!r.ok ? { text: "not reached", cls: "chip hot" } : r.kit ? { text: "the kit is there", cls: "chip" } : { text: "no kit yet", cls: "chip warn" });
+  }
+  if (h.provider) {
+    const e = d.enroll || {}, t = d.trusted || {};
+    if (!e.ok) out.push({ text: "no certificate", cls: "chip hot" });
+    else if (!(t.ok && t.trusted)) out.push({ text: t.ok ? "not let in yet" : "Incus does not answer", cls: t.ok ? "chip warn" : "chip hot" });
+    else if (l.error) out.push({ text: "machines not read", cls: "chip hot" });
+    else {
+      const on = l.machines.filter((m) => m.status === "Running").length;
+      out.push({ text: l.machines.length ? on + " of " + l.machines.length + (l.machines.length === 1 ? " machine runs" : " machines run") : "no machines", cls: "chip" });
+    }
+  }
+  return out;
+}
+function hostRows(hosts, live, agents) {
+  const { rows } = projectRows(hosts, live, agents);
+  return hosts.map((h) => {
+    const mine = rows.filter((r) => r.host === h.name);
+    const read = Object.keys(agents).some((k) => k.startsWith(h.name + "|") && agents[k].sessions !== null && !agents[k].error && agents[k].kit);
+    return { name: h.name, kind: hostKind(h), address: hostAddress(h), state: hostState(h, live[h.name]),
+      projects: mine.map((r) => r.project + (r.machine ? " in " + r.machine : "")), agents: mine.reduce((n, r) => n + r.agents, 0), read };
+  });
+}
+function hostRow(r) {
+  const words = r.projects.length ? r.projects.join(", ") + (r.agents ? "; " + r.agents + (r.agents === 1 ? " agent runs" : " agents run") : "; no agent runs")
+    : r.read ? "no agent runs, no task" : "";
+  return el("li", { "data-host": r.name }, [el("strong", { cls: "name" }, [r.name]), el("span", { cls: "dim kind" }, [r.kind]),
+    el("code", { cls: "mono dim addr" }, [r.address]),
+    el("span", { cls: "state" }, r.state.map((x) => el("small", { cls: x.cls }, [x.text]))),
+    el("span", { cls: "grow projects" }, [words]),
+    el("button", { type: "button", "data-fid": "h-show:" + r.name, "aria-label": "Show the host " + r.name + ": its machines, agents and tasks",
+      on: () => showPlace(r.name, "") }, ["Show"])]);
+}
+// projects:end
+function paintProjects() {
+  const { rows, unread, toAsk } = projectRows(hostList, hostLive, agentsOf);
+  $("projects-none").textContent = hostList.length ? "No project on the hosts that were read." : "No hosts yet: add one on Hosts.";
+  $("projects-none").hidden = rows.length > 0;
+  keepFocus(() => { $("projects-list").replaceChildren(...rows.map(projectRow)); $("projects-rest").replaceChildren(...projectsRest(unread, toAsk));
+    $("hosts-rows").replaceChildren(...hostRows(hostList, hostLive, agentsOf).map(hostRow)); });   // the hosts' rows are made of the same reading
+}
+// The machines are asked one after another: each asking runs the kit inside a machine, through its Incus.
+async function askPlaces(places) {
+  for (const x of places) await loadAgents(x.host, x.machine, true);
+}
+// A project's place on Hosts: its part opened, its host's card shown and given the focus.
+function showPlace(host, machine) {
+  const a = agentsOf[host + "|" + machine];
+  if (a && !a.open) { a.open = true; paintHost(host); }
+  location.hash = "#/hosts";
+  showPage();
+  const card = [...$("hosts-list").children].find((c) => c.dataset.host === host);
+  if (!card) return;
+  card.setAttribute("tabindex", "-1");
+  card.focus();
+  card.scrollIntoView({ block: "start" });
+}
+$("projects-refresh").addEventListener("click", () => loadHosts());
+
+// The pages of the menu: one shows at a time, named by the address's part after #/.
+const PAGES = { projects: ["Projects", "what runs and what waits, on every host"], hosts: ["Hosts", "machines the agents run on"], machines: ["Dashboards", "the machines' dashboards and their agents"],
+  analytics: ["Analytics", "spend at API prices"], settings: ["Settings", "the links of the agents"] };
+function showPage() {
+  const asked = location.hash.slice(2);   // "#/NAME": no element has that id, so the browser scrolls to nothing
+  const page = PAGES.hasOwnProperty(asked) ? asked : "projects";   // the menu's first item (design, decision 1)
+  document.body.dataset.page = page;
+  $("top-name").textContent = PAGES[page][0];
+  $("top-about").textContent = PAGES[page][1];
+  for (const a of document.querySelectorAll("#menu a")) {
+    if (a.dataset.go === page) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+  }
+}
+window.addEventListener("hashchange", showPage);
+showPage();
 
 function repoShow(text, bad) {
   $("repo-result").textContent = text;
@@ -1888,14 +3016,11 @@ $("links").addEventListener("submit", async (ev) => {
   const f = $("links");
   const body = { grafana: f.elements.grafana.value.trim(), langfuse: f.elements.langfuse.value.trim(), repo: f.elements.repo.value.trim(),
     owner_key: f.elements.owner_key.value.trim(), install_cmd: f.elements.install_cmd.value.trim(),
-    ssh_key: f.elements.ssh_key.value.trim(), ssh_user: f.elements.ssh_user.value.trim(),
-    incus_url: f.elements.incus_url.value.trim(), incus_project: f.elements.incus_project.value.trim() };
+    ssh_key: f.elements.ssh_key.value.trim(), ssh_user: f.elements.ssh_user.value.trim() };
   try {
     settings = await call(null, "PUT", "/settings", body);
     fillLinks();
     $("links-error").hidden = true;
-    showIncusSection();
-    loadIncus();
     render(true);
   } catch (e) {
     $("links-error").textContent = e.message;
@@ -2002,6 +3127,7 @@ $("update-all").addEventListener("click", () => {
 });
 showView("machine");
 load(true);
+loadHosts();
 setInterval(() => load(false), 10000);
 </script>
 </html>

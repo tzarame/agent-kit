@@ -5,12 +5,14 @@ import json, os, re
 
 NAME_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]{0,63}")   # a project's name, as the core checks it
 ID_RE = re.compile(r"[a-z0-9]{4}")                           # a session's ID
-# the session's fields shown: the name on the page, the name in the core's files
+# the session's fields shown: the name on the page, the name in the core's files. compact_window is a number or an
+# object by the model, as the config has it; the size a session compacts at is its compact_at (sessions)
 FIELDS = (("model", "model"), ("effort", "effort"), ("subm", "subagent_model"), ("sube", "subagent_effort"),
-          ("window", "context_window"), ("compact", "compact_window"), ("role", "agent"), ("plugins", "plugins"))
-# what a session was started with, shown as it is in its file: plain values only, never its env or its prompt
+          ("compact", "compact_window"), ("role", "agent"), ("plugins", "plugins"))
+# what a session was started with, shown as it is in its file: plain values only (and compact_window's object of
+# numbers by the model), never its env or its prompt
 SETTINGS = ("agent", "model", "effort", "fallback_model", "advisor", "subagent_model", "subagent_effort",
-            "context_window", "compact_window", "idle_compact", "idle_compact_from", "cache_life",
+            "compact_window", "idle_compact", "idle_compact_from", "cache_life",
             "subagent_cache_life", "prompt_suggestions", "permission_mode", "remote_control", "output_style")
 
 
@@ -60,7 +62,7 @@ def list_all(home, root=None):
         if not NAME_RE.fullmatch(name) or not isinstance(p, dict):
             continue
         folder = p.get("folder") if isinstance(p.get("folder"), str) else os.path.join(root or home, name)
-        view = {"id": name, "name": name, "dir": folder, "autostart": p.get("autostart") is True}
+        view = {"id": name, "name": name, "dir": folder, "autostart": p.get("autostart") is True or (isinstance(p.get("autostart"), list) and bool(p["autostart"]))}
         view.update(_fields(doc.get("session"), p))
         agent = view["role"]
         view.update(_fields(doc.get("session"), p, *_agent(agents, agent)), role=agent)
@@ -75,9 +77,29 @@ def get(home, name, root=None):
     return None
 
 
+def _plain(k, v):
+    """a value of the settings shown: none, a text, a whole number, true or false; compact_window's object by the
+    model of whole numbers or none"""
+    if v is None or type(v) in (str, int, bool):
+        return True
+    return k == "compact_window" and isinstance(v, dict) and all(x is None or type(x) is int for x in v.values())
+
+
+def compact_at(argv):
+    """the size the session compacts at: the number after --autocompact in its command line, as the kit gave it
+    (the window resolved by the session's model), else None: no size, or a session started with the hard window
+    before the kit had one window"""
+    at = None
+    if isinstance(argv, list):
+        for flag, value in zip(argv, argv[1:]):
+            if flag == "--autocompact" and isinstance(value, str) and value.isdigit():
+                at = int(value)
+    return at
+
+
 def sessions(home):
-    """each session's file: its ID, project, folder, the keys it was started with, the fields it runs with and the
-    time of its start (the file's). A file that cannot be read is left out."""
+    """each session's file: its ID, project, folder, the keys it was started with, the fields it runs with, the size
+    it compacts at (compact_at) and the time of its start (the file's). A file that cannot be read is left out."""
     folder = os.path.join(kit_dir(home), "sessions")
     out = []
     for f in sorted(os.listdir(folder) if os.path.isdir(folder) else []):
@@ -86,10 +108,9 @@ def sessions(home):
         if doc is None or doc.get("id") != sid or not isinstance(doc.get("project"), str):
             continue
         view = {"id": sid, "project": doc["project"], "dir": doc.get("folder"), "keys": doc.get("keys") or [],
-                "started": int(os.path.getmtime(os.path.join(folder, f)))}
+                "started": int(os.path.getmtime(os.path.join(folder, f))), "compact_at": compact_at(doc.get("argv"))}
         view.update(_fields(doc.get("config")))
         config = doc.get("config") if isinstance(doc.get("config"), dict) else {}
-        view["settings"] = {k: config[k] for k in SETTINGS
-                            if k in config and (config[k] is None or type(config[k]) in (str, int, bool))}
+        view["settings"] = {k: config[k] for k in SETTINGS if k in config and _plain(k, config[k])}
         out.append(view)
     return out

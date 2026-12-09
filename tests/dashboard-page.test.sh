@@ -112,6 +112,10 @@ fn renderStatsMachine > "$T/stm.js"; grep -q '"low"' "$T/stm.js"; check "stats: 
 fn statAgent > "$T/stat.js"
 grep -q 'bar(' "$T/stat.js" && grep -q 'subagents' "$T/stat.js" && grep -q 'NO_DATA' "$T/stat.js" && grep -q 'const NO_DATA = "no data: the kit does not write it yet"' "$PAGE"
 check "stats: context bar against the window, main and subagents, no data for the telemetry" $?
+fn contextRow > "$T/ctx.js"
+grep -q 'Number(a.compact_at)' "$T/ctx.js" && grep -q 'Number(a.compact_at)' "$T/stat.js" && grep -q '"no window is set"' "$T/ctx.js" \
+  && ! grep -q 'a\.window\|context_window' "$PAGE" && fn renderSettings | grep -q 'valueText(x)' && fn agentCard | grep -q 'valueText(v)'
+check "one window: the bars divide by the newest session's compact_at; no context_window; a value shown by valueText" $?
 fn loadCosts > "$T/lc.js"; grep -q '/costs?since=' "$T/lc.js" && grep -q 'agent=' "$T/lc.js"
 check "stats: today's costs read per agent" $?
 ! grep -q '"/version"\|"/update"\|update-btn\|checkVersion' "$PAGE"
@@ -148,10 +152,10 @@ fn loadToday | grep -q '"/analyst?since="' && grep -q 'setInterval(loadToday, 60
 check "analyst: today's findings are read at the start and each minute" $?
 if command -v node >/dev/null 2>&1; then
   { echo 'const LEAK_RULES = [["cache_miss"], ["cold_start"], ["big_result"], ["compact_often"], ["tool_loop"], ["subagent_share"]];'
-    fn keyNumbers; fn leakWho; fn spendRows; fn settingsView; cat <<'JS'
+    fn keyNumbers; fn leakWho; fn spendRows; fn settingsView; fn valueText; echo; cat <<'JS'
 const agents = [{ id: "a", name: "a", dir: "/home/u/a.b", running: true, role: "dev", model: "opus", effort: "high", subm: "haiku", sube: "low",
-    window: 100, compact: null, context: { tokens: 50 }, sessions: [{ id: "s1", settings: { model: "fable", advisor: null, idle_compact: true } }, { id: "s2" }] },
-  { id: "b", name: "b", dir: "/home/u/b", running: false, window: 200, context: { tokens: 180 }, sessions: [] }];
+    compact_at: 256000, compact: null, context: { tokens: 50 }, sessions: [{ id: "s1", settings: { model: "fable", advisor: null, idle_compact: true } }, { id: "s2" }] },
+  { id: "b", name: "b", dir: "/home/u/b", running: false, compact_at: null, compact: { haiku: 133000, "*": 256000 }, context: { tokens: 180 }, sessions: [] }];
 const want = (name, ok) => { if (!ok) { console.log("FAIL " + name); process.exitCode = 1; } };
 let n = keyNumbers(agents, null);
 want("before the analyst answers: dashes, and the sessions from the state",
@@ -183,7 +187,11 @@ let v = settingsView(agents[0]);
 want("the settings of a running agent are its session's, as started",
   v.from === "as started · s1" && JSON.stringify(v.rows) === '[["model","fable"],["advisor",null],["idle_compact",true]]');
 v = settingsView(agents[1]);
-want("of a stopped one, the project's", v.from === "the project's" && v.rows[0][0] === "agent" && v.rows.some(([k, x]) => k === "context_window" && x === 200));
+want("of a stopped one, the project's, one window", v.from === "the project's" && v.rows[0][0] === "agent"
+  && v.rows.some(([k, x]) => k === "compact_window" && x === agents[1].compact) && !v.rows.some(([k]) => k === "context_window"));
+want("an object by the model is JSON text, never [object Object]",
+  valueText(agents[1].compact) === '{"haiku":133000,"*":256000}' && valueText(null) === "none" && valueText(200000) === "200000"
+  && valueText(false) === "false");
 JS
   } > "$T/key.js"
   node "$T/key.js" > "$T/key.out" 2>&1; rc=$?; cat "$T/key.out"

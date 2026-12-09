@@ -15,7 +15,8 @@ def make(name, entry, fields, sid, plugins, layer=None, given=(), machine=None, 
     the kit's own; fields has the agent's over the project's already (config.agent); texts is {field: the text of
     its file} of role, system_prompt and system_prompt_append; mcp_file is where the session's MCP servers are written;
     talked is false when the folder has no conversation yet or the start has the key --new, and then --continue, which
-    stops claude in a folder with no conversation, is left out. folders is the kit's folder of the engines' own files: a
+    stops claude in a folder with no conversation, is left out; it is the ID of a conversation when a restart knows
+    the one the session was in, and then claude gets --resume ID. folders is the kit's folder of the engines' own files: a
     session of another engine than claude has ENGINE/ID of it. base is the kit's default fields: with it, a field the
     engine does not honour and that is set off its default is refused by its name"""
     f = plan.fields_of(fields, layer)

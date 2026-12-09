@@ -1,0 +1,10 @@
+{
+ "name": "tutor",
+ "description": "Teaching: the agent tutor takes a person from what they know to mastery of a topic by questions, with Jane Street's skill socratic-tutor.",
+ "author": {
+  "name": "agent-kit"
+ },
+ "dependencies": [
+  "agent-kit"
+ ]
+}

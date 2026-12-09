@@ -100,7 +100,7 @@ class TheParts(unittest.TestCase):
                                              (os.path.relpath(p, ROOT), n))
 
 class TheReference(unittest.TestCase):
-    FIELDS = ("context_window", "compact_window", "idle_compact", "idle_compact_from", "cache_life",
+    FIELDS = ("compact_window", "idle_compact", "idle_compact_from", "cache_life",
               "subagent_cache_life", "subagent_model")
 
     def test_each_field_of_the_context_has_a_row_and_the_help_names_the_reference(self):
@@ -120,6 +120,9 @@ class TheReference(unittest.TestCase):
             row = [r for r in table if r.startswith("| `%s` | " % field)]
             self.assertEqual(len(row), 1, field)
             self.assertIn("docs/context-cost.md", row[0], field)
+        # the hard window is gone (one-compact-window): no row of its own, no default
+        self.assertFalse([r for r in table if r.startswith("| `context_window` | ")])
+        self.assertNotIn('"context_window"', defaults)
 
 if __name__ == "__main__":
     unittest.main()

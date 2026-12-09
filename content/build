@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+"""build - the role agents of the content (split-agents-orchestrator, decision 3).
+
+    content/build [--content FOLDER] [--check]
+
+For each description of FOLDER/agents (the kit's content/ by default) whose own file names a system_prompt and
+which has a plugin of its name: plugins/ROLE/agents/ROLE.md, whose body is the texts a start joins for that
+description (kit/engines/claude.py, session_texts) and whose header takes from the session the tools kept for its
+subagents; and plugins/agent-kit/built-agents.json, the list of the agents built. The descriptions are read as a
+start in an empty home reads them: the kit's defaults, no machine's config, no machine's own folder, FOLDER as the
+one source. --check writes nothing, and ends with code 1 and the name of each file that differs from a new build.
+A name the build's form cannot hold stops the build, which then changes no file (code 2)."""
+import json, os, sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+sys.path.insert(0, ROOT)
+
+from kit import config, files, plan                 # noqa: E402  the repository's root is on the path first
+from kit.engines import claude                      # noqa: E402
+
+USAGE = "usage: content/build [--content FOLDER] [--check]"
+
+
+class BuildError(Exception):
+    """a description the build cannot make an agent of; the message names it"""
+
+
+def _read(path, what):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+    except (OSError, UnicodeDecodeError) as e:
+        raise BuildError("%s: %s: %s" % (what, path, getattr(e, "strerror", None) or "not UTF-8 text"))
+
+
+def _inside(path, folder, what):
+    """the path, when it is a file of folder; a path from ~/ or out of folder is a machine's, not the content's"""
+    real = os.path.realpath(path)
+    if path.startswith("~/") or not real.startswith(folder + os.sep):
+        raise BuildError("%s: %s: a file outside %s; the build reads that folder alone" % (what, path, folder))
+    return real
+
+
+def build(folder):
+    """{path: text} of each file the build writes in folder, in the order written"""
+    folder = os.path.realpath(folder)
+    kit = config.defaults()
+    agents = os.path.join(folder, "agents")
+    known = {n[:-5]: os.path.join(agents, n) for n in sorted(os.listdir(agents)) if n.endswith(".json")
+             and config.NAME.fullmatch(n[:-5])} if os.path.isdir(agents) else {}
+    found = {}
+    top = os.path.join(folder, "plugins")
+    for n in sorted(os.listdir(top)) if os.path.isdir(top) else ():
+        if os.path.isfile(os.path.join(top, n, ".claude-plugin", "plugin.json")):
+            found[n] = os.path.join(top, n)
+    if plan.CORE not in found:
+        raise BuildError("%s: no plugin %s, where the list of the agents built is written" % (top, plan.CORE))
+
+    def source(n):
+        return config.description(known[n]) if n in known else None
+
+    out, built = {}, []
+    for name in sorted(known):
+        if source(name).get("system_prompt") is None or name not in found:
+            continue
+        f = config.over_agent(config.session(kit, {}, name), config.agent({}, name, source, known))
+        lacking = [p for p in f["plugins"] if p not in found]
+        if lacking:
+            raise BuildError("%s: plugins: %s: no such plugin in %s" % (name, ", ".join(lacking), top))
+        texts = {"plugins": {}}
+        for field in config.FILES:
+            if f[field] is not None:
+                texts[field] = _read(_inside(f[field], folder, "%s: %s" % (name, field)), "%s: %s" % (name, field))
+        for p in [plan.CORE] + list(f["plugins"]):
+            for part in plan.PLUGIN_TEXTS:
+                path = os.path.join(found[p], part)
+                if os.path.exists(path):
+                    texts["plugins"].setdefault(p, {})[part] = _read(path, p)
+        try:
+            kept = claude.kept_tools(f)
+        except plan.PlanError as e:
+            raise BuildError("%s: %s" % (name, e))
+        head = ["---", "name: " + name, "description: " + claude.DESCRIPTION % name]
+        head += ["disallowedTools: " + ", ".join(kept)] if kept else []
+        text = "\n".join(head + ["---", ""]) + "\n" + plan.prompt(*claude.session_texts(f, texts))
+        form = claude.agent_form(text)
+        if form is None or form[:2] != (name, kept):
+            bad = [t for t in [name] + kept if not claude._plain(t, claude.FORM_NAME)] or [name]
+            raise BuildError("%s: %s: the build's form cannot hold this name (a name begins with a letter and holds "
+                             "letters, digits, - and _, and is no word as on, yes or null)" % (name, bad[0]))
+        out[os.path.join(found[name], "agents", name + ".md")] = text
+        built.append("%s:%s" % (name, name))
+    out[os.path.join(found[plan.CORE], claude.BUILT)] = json.dumps(sorted(built), indent=2) + "\n"
+    return out
+
+
+def main(args):
+    folder, check = os.path.join(ROOT, "content"), False
+    while args:
+        a = args.pop(0)
+        if a == "--check":
+            check = True
+        elif a == "--content" and args:
+            folder = args.pop(0)
+        else:
+            sys.stderr.write(USAGE + "\n")
+            return 2
+    try:
+        out = build(folder)
+    except (BuildError, config.ConfigError, plan.PlanError, OSError) as e:
+        sys.stderr.write("content/build: %s\n" % e)
+        return 2
+    differ = []
+    for path, text in out.items():
+        try:
+            with open(path, "rb") as f:
+                same = f.read() == text.encode("utf-8")
+        except OSError:
+            same = False
+        if not same:
+            differ.append(path)
+    if check:
+        for path in differ:
+            sys.stderr.write("content/build --check: %s differs from a new build\n" % path)
+        return 1 if differ else 0
+    for path in differ:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        files.put(path, out[path].encode("utf-8"), 0o644)
+        sys.stdout.write("content/build: wrote %s\n" % path)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

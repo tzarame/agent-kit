@@ -404,10 +404,15 @@ function renderMachine(m) {
   }
 }
 
-// the context of an agent against its window: the numbers and a bar across the card
+// a setting's value as text: none, an object (compact_window by the model) as JSON, else as it is
+function valueText(v) {
+  return v === null || v === undefined ? "none" : typeof v === "object" ? JSON.stringify(v) : String(v);
+}
+
+// the context of an agent against the size its newest running session compacts at: the numbers and a bar
 function contextRow(a) {
   const used = a.context ? a.context.tokens : 0;
-  const win = Number(a.window) || 0;
+  const win = Number(a.compact_at) || 0;
   const k = (n) => (n >= 1000 ? Math.round(n / 1000) + "k" : String(n));
   return el("div", { cls: "ctx" }, [
     el("div", { cls: "row" }, [el("span", {}, ["Context"]), el("code", {}, [win ? k(used) + " / " + k(win) : used ? k(used) : "-"])]),
@@ -1097,7 +1102,7 @@ const NO_DATA = "no data: the kit does not write it yet";
 
 function statAgent(a) {
   const used = a.context ? a.context.tokens : 0;
-  const win = a.window ? Number(a.window) : 0;
+  const win = Number(a.compact_at) || 0;
   const winEl = win
     ? el("div", { cls: "bar-row" }, [bar(used / win), el("small", {}, [used.toLocaleString() + " of " + win.toLocaleString() + " tokens"])])
     : el("small", { cls: "dim" }, [used ? used.toLocaleString() + " tokens (no window set)" : "no conversation yet"]);
@@ -1256,7 +1261,7 @@ function settingsView(a) {
   const s = a.sessions && a.sessions[0];
   if (s && s.settings && Object.keys(s.settings).length) return { from: "as started · " + s.id, rows: Object.entries(s.settings) };
   return { from: "the project's", rows: [["agent", a.role], ["model", a.model], ["effort", a.effort], ["subagent_model", a.subm],
-    ["subagent_effort", a.sube], ["context_window", a.window], ["compact_window", a.compact]] };
+    ["subagent_effort", a.sube], ["compact_window", a.compact]] };
 }
 function renderSettings() {
   const a = lastAgents.find((x) => x.id === settingsOf) || lastAgents[0];
@@ -1268,10 +1273,10 @@ function renderSettings() {
   $("settings-from").textContent = v.from;
   kv.replaceChildren(...v.rows.flatMap(([k, x]) => {
     const none = x === null || x === undefined || x === "";
-    return [el("dt", {}, [k]), el("dd", { cls: none ? "none" : x === true ? "yes" : x === false ? "no" : "" }, [none ? "none" : String(x)])];
+    return [el("dt", {}, [k]), el("dd", { cls: none ? "none" : x === true ? "yes" : x === false ? "no" : "" }, [none ? "none" : valueText(x)])];
   }));
-  if (a.context && Number(a.window)) {
-    note.textContent = "Context now: " + a.context.tokens.toLocaleString() + " of " + Number(a.window).toLocaleString() + " tokens.";
+  if (a.context && Number(a.compact_at)) {
+    note.textContent = "Context now: " + a.context.tokens.toLocaleString() + " of " + Number(a.compact_at).toLocaleString() + " tokens.";
     note.hidden = false;
   }
 }
@@ -1408,7 +1413,7 @@ function agentCard(a) {
     s.differs ? el("span", { cls: "chip warn" }, ["not the project's settings"]) : "",
     el("button", { cls: "stop", type: "button", on: () => stopSession(a, s) }, ["Stop"]),
     el("details", { cls: "set" }, [el("summary", {}, ["Started with"]), el("dl", {},
-      Object.entries(s.settings || {}).flatMap(([k, v]) => [el("dt", {}, [k]), el("dd", {}, [el("code", {}, [v === null ? "none" : String(v)])])]))]),
+      Object.entries(s.settings || {}).flatMap(([k, v]) => [el("dt", {}, [k]), el("dd", {}, [el("code", {}, [valueText(v)])])]))]),
   ])));
   const tools = el("div", { cls: "row", role: "group", "aria-label": "Tools of " + a.name },
     [toolButton(a, "notes", "Notes"), toolButton(a, "console", "Console"), toolButton(a, "files", "Files")]);
@@ -1420,7 +1425,8 @@ function agentCard(a) {
     el("dl", {}, [
       el("dt", {}, ["Folder"]), el("dd", {}, [el("code", {}, [a.dir])]),
       el("dt", {}, ["Subagents"]), el("dd", {}, [(a.subm || "-") + " / " + (a.sube || "-")]),
-      el("dt", {}, ["Window"]), el("dd", {}, [(a.window || "-") + (a.compact ? "  (compacts at " + a.compact + ")" : "")]),
+      el("dt", {}, ["Window"]), el("dd", {}, [(a.compact === null || a.compact === undefined ? "-" : valueText(a.compact))
+        + (a.compact_at ? "  (the newest session compacts at " + Number(a.compact_at).toLocaleString() + ")" : "")]),
       el("dt", {}, ["Plugins"]), el("dd", {}, [a.plugins.join(", ") || "-"]),
       el("dt", {}, ["Context"]), el("dd", {}, [contextText(a.context)]),
     ]),

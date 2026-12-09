@@ -136,15 +136,17 @@ class TheSetUp(unittest.TestCase):
         for name in ("MODELS", "EFFORTS", "EDITOR", "PARKED", "ROLES_ADDONS"):
             self.assertEqual(tuple(k[name]), getattr(plan, name), name)
         self.assertEqual(k["WINDOW_MAX"], [str(config.WINDOW_MAX)])
+        self.assertEqual(k["COMPACT_MIN"], [str(config.COMPACT_MIN)])
         self.assertEqual(k["WORD"], ["^" + config.WORD.pattern + "$"])
         self.assertEqual(k["NAME"], ["^" + config.NAME.pattern + "$"])
         self.assertFalse(set(k["SETUP_PARKED"]) & set(plan.EDITOR + plan.PARKED + plan.ROLES_ADDONS))
 
     def test_a_wrong_key_is_refused_as_kit_start_refuses_it(self):
         cases = [[k, "demo"] for k in plan.EDITOR + plan.PARKED + plan.ROLES_ADDONS + ("--bogus", "-x", "--")] + [
-            ["--window"], ["--compact"], ["--compact", "abc"], ["--window", "0", "demo"], ["--window", "abc"],
-            ["--window", "123456789"],
-            ["--window", "100000k"], ["--window", "012"], ["--window", "1.5k"], ["--window", "-5"],
+            ["--window"], ["--window", "132k"], ["--window", "default", "demo"],
+            ["--compact"], ["--compact", "abc"], ["--compact", "0", "demo"], ["--compact", "123456789"],
+            ["--compact", "100000k"], ["--compact", "012"], ["--compact", "1.5k"], ["--compact", "-5"],
+            ["--compact", "1"], ["--compact", "200"], ["--compact", "99999"], ["--compact", "99k"],
             ["--plugin"], ["--plugin", "a b"], ["--plugin", ""], ["--agent"], ["--agent", "a b"], ["--eco"],
             ["--profile"], ["--profile", "cheap"],
             ["a", "b"], ["demo", "--opus", "other"]]
@@ -158,8 +160,9 @@ class TheSetUp(unittest.TestCase):
 
     def test_a_right_key_is_taken_as_kit_start_takes_it(self):
         # --help is read after the keys: each key is checked, then the usage is printed and nothing else runs
-        cases = [["--opus", "--max"], ["--window", "132k"], ["--window", "132K"], ["--window", "99999999"],
-                 ["--window", "99999k"], ["--window", "1"], ["--window", "default"], ["--compact", "200k"],
+        cases = [["--opus", "--max"], ["--compact", "132k"], ["--compact", "132K"], ["--compact", "99999999"],
+                 ["--compact", "99999k"], ["--compact", "100000"], ["--compact", "100k"], ["--compact", "default"],
+                 ["--compact", "200000"],
                  ["--plugin", "qa"],
                  ["--agent", "qa"], ["--new"],
                  ["--plugin", "-x"], ["--plugin", "a/b:c.d_e"], ["--dry-run"], ["--sonnet", "--haiku"]]
@@ -217,6 +220,17 @@ class TheSetUp(unittest.TestCase):
         self.assertEqual((tree(self.home), tree(self.root)), before)
         for word in ("sudo", "curl", "tmux new-session", "gh auth setup-git", "gh repo clone"):
             self.assertFalse([c for c in self.calls() if c.startswith(word)], word)
+
+    def test_the_centre_s_key_sets_the_field(self):
+        """past-sessions, decision 8: kit setup --centre makes this machine the control centre, by setup-files"""
+        r = self.run_("--centre", "--dry-run", env=self.signed_in())
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn('"centre": true', r.stdout + r.stderr)
+        r = self.run_("--centre", "--no-start", "--no-update", env=self.signed_in())
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        with open(os.path.join(self.home, ".config", "agent-kit", "config.json"), encoding="utf-8") as f:
+            self.assertIs(json.load(f)["user"]["centre"], True)
+        self.assertIn("--centre", self.run_("--help").stdout)
 
     def test_the_key_of_a_new_conversation_goes_to_kit_start(self):
         self.project()
@@ -323,6 +337,24 @@ class TheSetUp(unittest.TestCase):
         self.assertIn("gh is not installed, so GitHub is skipped", r.stdout)
         self.assertTrue(os.path.exists(os.path.join(self.home, ".local", "bin", "kit")))
 
+    def test_a_description_of_the_machine_s_with_the_hard_window(self):
+        """a step not done in the summary, with the file and the edit; for --prepare a note, and the exit is 0"""
+        mine = os.path.join(self.home, ".config", "agent-kit", "agents", "mine.json")
+        os.makedirs(os.path.dirname(mine))
+        with open(mine, "w", encoding="utf-8") as f:
+            f.write('{"context_window": 132000}\n')
+        edit = "%s.context_window is gone: compact_window in its place, with the same value" % mine
+        r = self.run_("--no-start", "--no-update", env=self.signed_in())
+        self.assertEqual(r.stdout.split("== Summary")[1].split("\n")[1:3], ["not done:", "  \u2717 " + edit],
+                         r.stdout)
+        self.assertNotIn("setup-files failed", r.stdout)
+        r = self.run_("--prepare", env=self.signed_in())
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("  " + edit + "\n", r.stdout)
+        self.assertIn("all done", r.stdout)
+        with open(mine, encoding="utf-8") as f:
+            self.assertEqual(f.read(), '{"context_window": 132000}\n')
+
     def test_no_project_named(self):
         self.project()
         r = self.run_("--no-update", env=self.signed_in())
@@ -372,10 +404,22 @@ class TheUpdate(unittest.TestCase):
         self.env = {"PATH": tools(os.path.join(t, "bin"), "git"), "HOME": self.home, "TMPDIR": t,
                     "GIT_CONFIG_NOSYSTEM": "1", "NO_COLOR": "1", "LANG": "C.UTF-8"}
         shutil.copytree(os.path.join(ROOT, "install"), os.path.join(self.repo, "install"))
+        os.mkdir(os.path.join(self.repo, "bin"))
+        with open(os.path.join(self.repo, "bin", "kit"), "w", encoding="utf-8") as f:
+            f.write("# the entry\n")
         self.git("init", "-q", "-b", "main")
         self.commit("v1.0.0")
         with open(os.path.join(self.repo, "install", "setup.sh"), "w", encoding="utf-8") as f:
             f.write('echo "release 1.1.0 ${AGENT_KIT_UPDATED:-} $*"\n')
+        # the release's own update.sh says it ran, and its kit says what it was asked
+        path = os.path.join(self.repo, "install", "update.sh")
+        with open(path, encoding="utf-8") as f:
+            text = f.read().replace("set -uo pipefail\n", 'set -uo pipefail\necho "update.sh of v1.1.0"\n', 1)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.mkdir(os.path.join(self.repo, "kit"))
+        with open(os.path.join(self.repo, "kit", "__main__.py"), "w", encoding="utf-8") as f:
+            f.write('import sys\nprint("kit " + " ".join(sys.argv[1:]))\n')
         self.commit("v1.1.0")
         self.git("checkout", "-q", "--detach", "v1.0.0")
 
@@ -456,8 +500,8 @@ class TheUpdate(unittest.TestCase):
         self.git("commit", "-q", "-am", "after v1.1.0")
         return self.git("rev-parse", "HEAD")
 
-    def kit_update(self, repo):
-        return subprocess.run([BASH, os.path.join(repo, "install", "update.sh")], env=self.env,
+    def kit_update(self, repo, *keys):
+        return subprocess.run([BASH, os.path.join(repo, "install", "update.sh")] + list(keys), env=self.env,
                               stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", timeout=60,
                               start_new_session=True)
 
@@ -481,13 +525,72 @@ class TheUpdate(unittest.TestCase):
         self.assertEqual(self.git("-C", copy, "rev-parse", "HEAD"), head)
 
     def test_kit_update_moves_the_copy_and_sets_up_with_no_start(self):
+        """installed (the command kit is this copy's): the new release's update.sh, its set-up with no start, then
+        the sessions started anew when idle"""
+        os.makedirs(os.path.join(self.home, ".local", "bin"))
+        os.symlink(os.path.join(self.repo, "bin", "kit"), os.path.join(self.home, ".local", "bin", "kit"))
         r = self.kit_update(self.repo)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         lines = r.stdout.splitlines()
-        self.assertIn("release 1.1.0 1 --no-start", lines)
-        self.assertEqual(lines[-1], "kit update: moved from v1.0.0 to v1.1.0")
+        self.assertEqual(lines[lines.index("update.sh of v1.1.0"):],
+                         ["update.sh of v1.1.0", "release 1.1.0 1 --no-start", "kit restart --all",
+                          "kit update: moved from v1.0.0 to v1.1.0"])
+        self.assertEqual(lines.count("update.sh of v1.1.0"), 1)
         r = self.kit_update(self.repo)
         self.assertEqual((r.returncode, r.stdout.splitlines()[-1]), (0, "kit update: nothing new; at v1.1.0"))
+        self.assertNotIn("kit restart --all", r.stdout)
+
+    def test_kit_update_without_installation_prepares(self):
+        """no command kit, or one of another copy: the set-up of a start without installation"""
+        os.makedirs(os.path.join(self.home, ".local", "bin"))
+        os.symlink(os.path.join(self.home, "other", "bin", "kit"), os.path.join(self.home, ".local", "bin", "kit"))
+        r = self.kit_update(self.repo)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("release 1.1.0 1 --prepare", r.stdout.splitlines())
+
+    def test_kit_update_takes_the_command_of_an_older_set_up_for_installed(self):
+        """the file a set-up before bin/kit wrote, which runs this copy: installed; one that runs another copy: not"""
+        os.makedirs(os.path.join(self.home, ".local", "bin"))
+        command = os.path.join(self.home, ".local", "bin", "kit")
+        os.symlink(self.repo, self.repo + "-by-a-link")
+        main = "/kit/__main__.py"
+        for path, mode in ((self.repo + main, "--no-start"), (self.repo + "-other" + main, "--prepare"),
+                           ("'%s-by-a-link%s'" % (self.repo, main), "--no-start")):     # quoted, by a link
+            with open(command, "w", encoding="utf-8") as f:
+                f.write('#!/usr/bin/env bash\n# the command kit of agent-kit, written by its set-up on each run\n'
+                        'exec python3 -I %s "$@"\n' % path)
+            self.git("checkout", "-q", "--detach", "v1.0.0")
+            r = self.kit_update(self.repo, "--no-restart")
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertIn("release 1.1.0 1 " + mode, r.stdout.splitlines())
+
+    def test_kit_update_goes_on_itself_when_the_new_copy_has_an_update_sh_of_before(self):
+        """a release whose update.sh does not take the run on (one before the re-run, as a release back): the
+        steps are this run's, not lost"""
+        self.git("checkout", "-q", "--detach", "v1.1.0")
+        with open(os.path.join(self.repo, "install", "update.sh"), "w", encoding="utf-8") as f:
+            f.write('echo "an update.sh of before"\n')
+        self.git("commit", "-q", "-am", "v1.2.0")
+        self.git("tag", "v1.2.0")
+        self.git("checkout", "-q", "--detach", "v1.0.0")
+        r = self.kit_update(self.repo, "--no-restart")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        lines = r.stdout.splitlines()
+        self.assertNotIn("an update.sh of before", lines)
+        self.assertIn("release 1.1.0 1 --prepare", lines)
+        self.assertEqual(lines[-1], "kit update: moved from v1.0.0 to v1.2.0")
+
+    def test_kit_update_with_no_restart(self):
+        r = self.kit_update(self.repo, "--no-restart")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        lines = r.stdout.splitlines()
+        self.assertNotIn("kit restart --all", lines)
+        self.assertEqual(lines[-2:], ["kit update: the running sessions keep the old code (--no-restart): kit restart "
+                                      "--all", "kit update: moved from v1.0.0 to v1.1.0"])
+        r = self.kit_update(self.repo, "--restart")
+        self.assertEqual((r.returncode, r.stdout.splitlines()[-1]),
+                         (2, "kit update: unknown key --restart (kit update [--no-restart])"))
+        self.assertEqual(self.git("describe", "--tags"), "v1.1.0")
 
     def test_kit_update_says_nothing_new_and_a_repository_that_does_not_answer(self):
         copy = self.clone()
@@ -559,6 +662,8 @@ class TheUpdate(unittest.TestCase):
         r = self.kit_update(self.repo)
         self.assertEqual((r.returncode, r.stdout.splitlines()[-1]),
                          (3, "kit update: moved from v1.0.0 to v1.2.0, but the set-up left work not done (exit 3)"))
+        self.assertNotIn("kit restart --all", r.stdout.splitlines())          # the sessions are not started anew
+        self.assertIn("the set-up is to be mended first; then kit restart --all", r.stdout)
 
 
 if __name__ == "__main__":

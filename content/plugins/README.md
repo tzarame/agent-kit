@@ -7,9 +7,43 @@ or `--agent NAME`), then those of the field `plugins`, or of the start's keys `-
 `claude` started without the kit. A skill is in one plugin only; what two plugins need is in `agent-kit`.
 `tests/test_plugins.py` checks all of this.
 
-A plugin is packaging only. A role is an agent: the file `agents/NAME.md` of the plugin NAME, in Claude Code's agent
-format; its text is in the session's system prompt, after the kit's rules. A skill is loaded by a call of Skill and is
-never in the prompt. Without the kit, `claude --agent NAME` gives the same role.
+A plugin is packaging only. A skill is loaded by a call of Skill and is never in the prompt.
+
+## The roles as agents
+
+A role of the kit is the agent of its plugin's own name: `design:design`, `dev:dev`, `qa:qa`, `spec:spec`,
+`toolsmith:toolsmith`, `tutor:tutor`. The file `agents/ROLE.md` of the plugin is built, not written by hand:
+`content/build` joins the texts a start of the kit joins for that description (the common rules, the role's text of
+`content/agents/ROLE.md`, the session's own lines of `agent-kit`, then the lines of each plugin the description names)
+and writes the tools the session keeps for its subagents as `disallowedTools`. It also writes the list of the agents
+it built, `agent-kit/built-agents.json`. After a change of any of these texts or of a description, run
+`content/build`; `content/build --check` (and `tests/test_build.py`) names each file that is stale.
+
+A plain `claude`, with no kit, takes a role so:
+
+    claude --plugin-dir content/plugins/agent-kit --plugin-dir content/plugins/design --agent design:design
+
+or from the marketplace of this repository (`claude plugin marketplace add` with the repository or a clone's folder,
+`claude plugin install design@agent-kit`), then `claude --agent design:design`. A role's skills come from its own plugin and from these others, which are named
+by hand (`--plugin-dir`, or installed): `spec` takes `openspec` and `dev`; `toolsmith` takes `dev` and `openspec`; the
+others none. Without them the role has their lines in its prompt, and not their skills.
+
+What a plain `claude` does not get of a start of the kit: the tools list (`--tools`: the session has all of Claude
+Code's tools but those its agent's `disallowedTools` takes away); the skills, the built-in plugins and the subagents
+the description turns off; the plugins' lines for its subagents (`AGENT_KIT_PLUGIN_PROMPTS`); the deny of the roles'
+agents as subagents (a session of `toolsmith` sees `dev:dev` on its list of subagents); the model, the effort, the
+window and the rest of the config. A conversation it continues keeps the role's text it began with: a changed text
+reaches it only with `--system-prompt-snapshot off`.
+
+Each role's plugin names `agent-kit` as its dependency, and no other plugin (`"dependencies": ["agent-kit"]`). So
+`agent-kit` comes with a role: its rules for each subagent, its hooks (the gate's approval kept for the reviewer, the
+`Stop` hook on an `ssh` line for the owner, the analyst's `Stop` hook, which does nothing without the kit's
+`dashboard/`), its skills and its five subagents. Given by `--plugin-dir` without `agent-kit`, a role's plugin is not
+loaded at all, with no word but in Claude Code's debug log. From the marketplace, `agent-kit` is installed with it
+(Claude Code's documentation; not run here).
+
+A session of the kit is started as the role's agent when the description names it (`plugin_agent`) and its body is
+what the start would join; else by the road of texts, as before (`docs/config.md`, `plugin_agent`).
 
 A plugin of this folder is found before one of `~/.local/share/agent-kit/plugins/NAME` (a plugin fetched from
 elsewhere), so a fetched plugin cannot take the name of one of the kit.
@@ -27,7 +61,7 @@ What every session has.
 
 | Event | Script | What it does |
 |---|---|---|
-| `SessionStart` | `scripts/session-rules.sh` | Nothing when the kit gave the rules as the system prompt (`AGENT_KIT_PROMPT=1`). Else gives the session `system-prompt.md`, `agent.md` and its agent's text; again after a compaction and a resume. |
+| `SessionStart` | `scripts/session-rules.sh` | Nothing in a session of the kit (`AGENT_KIT_PROMPT`), nor in a session started as an agent of `built-agents.json` (Claude Code names it in the hook's input, `agent_type`): such a session has the rules in its prompt. Else gives the session `system-prompt.md`, `agent.md` and its agent's text; again after a compaction and a resume. An input or a list it cannot read gives the rules. |
 | `SubagentStart` | `scripts/subagent-rules.sh` | Gives each subagent `system-prompt.md` and `subagent.md`. |
 | `PreToolUse` (Bash) | `scripts/owner-approve.sh` | Denies `owner-run approve` to all but the reviewer `owner-review`, so the agent that wrote a script cannot approve it. |
 | `Stop` | `scripts/owner-stop.sh` | Stops a final message that gives the owner an `ssh` line to this machine the gate did not print. |
@@ -73,3 +107,9 @@ the field `plugins` of a project, or start with `--plugin openspec`.
   no file of Claude Code in the project.
 - A new version: change `VERSION` in `bin/openspec`, run `openspec update` in this repository and copy
   `.claude/skills/openspec-*` here; `tests/test_plugins.py` fails while the two differ.
+
+## tutor
+
+Teaching: the agent `tutor` and the skill `socratic-tutor`, Jane Street's, copied unchanged under its MIT license
+(`skills/socratic-tutor/NOTICE.md` names the commit). The tutor keeps exercises and the saved state of a course in
+`~/learning/TOPIC/`, not in the project.

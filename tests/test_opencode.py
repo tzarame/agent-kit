@@ -89,6 +89,9 @@ class TheFields(unittest.TestCase):
         with self.assertRaises(plan.PlanError) as e:
             make(subagent_tools=["WebSearch"])
         self.assertIn("engine: opencode does not have subagent_tools", str(e.exception))
+        with self.assertRaises(plan.PlanError) as e:
+            make(ask_first=["mcp__kit__start"])
+        self.assertIn("engine: opencode does not have ask_first", str(e.exception))
 
     def test_the_defaults_of_the_other_fields_pass(self):
         self.assertEqual(make()["config"]["remote_control"], KIT["session"]["remote_control"])

@@ -1,6 +1,7 @@
 {
   "role": "toolsmith.md",
   "system_prompt": "../plugins/agent-kit/system-prompt.md",
+  "plugin_agent": "toolsmith:toolsmith",
   "plugins": [
     "toolsmith",
     "dev",
@@ -33,7 +34,8 @@
     "claude",
     "Plan",
     "statusline-setup",
-    "web-fetch"
+    "web-fetch",
+    "fork"
   ],
   "tools": [
     "Bash",
@@ -51,6 +53,7 @@
     "EnterPlanMode",
     "ExitPlanMode",
     "ReadNotifications",
+    "SubscribePR",
     "ListAgents",
     "PushNotification",
     "SendUserFile",
@@ -64,8 +67,11 @@
     "WebSearch",
     "WebFetch"
   ],
-  "context_window": {
+  "compact_window": {
     "haiku": 133000,
     "*": 256000
+  },
+  "env": {
+    "CLAUDE_CODE_FORK_SUBAGENT": "0"
   }
 }

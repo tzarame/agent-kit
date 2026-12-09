@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# the command kit of agent-kit: the one entry of both modes. Run it from the clone, or as ~/.local/bin/kit, a link
+# to this file that kit setup writes.
+self=$(readlink -f -- "${BASH_SOURCE[0]}") || exit 1
+exec python3 -I "${self%/bin/kit}/kit/__main__.py" "$@"

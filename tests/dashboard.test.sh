@@ -93,6 +93,21 @@ check "state: the sessions that run, each with its fields; one that differs from
   = "[('agent', 'p'), ('cache_life', None), ('effort', 'high'), ('idle_compact_from', 100000), ('model', 'sonnet')]" ] \
   && ! grep -q 't0p' "$T/body"
 check "state: a session's settings as it was started, plain values only, never its env or its prompt" $?
+# 7b. one window: a session's size from --autocompact of its command line; the project's bar divides by its newest
+# session's; an object of compact_window by the model in the settings; a session with no flag (started before) none
+printf '{"id": "dddd", "project": "work", "folder": "%s", "keys": [], "argv": ["claude", "--autocompact", "256000", "--name", "x"], "config": {"model": "opus", "compact_window": {"haiku": 133000, "*": 256000}, "odd": {"a": "b"}}}\n' "$T/work" > "$KIT/sessions/dddd.json"
+touch -d '2 minutes ago' "$KIT/sessions/aaaa.json" "$KIT/sessions/bbbb.json"; tm new-session -d -s dddd "sleep 300"
+req GET /api/v1/state
+[ "$(jq_ '[(s["id"], s["compact_at"]) for s in d["agents"][1]["sessions"]]')" = "[('aaaa', None), ('bbbb', None), ('dddd', 256000)]" ] \
+  && [ "$(jq_ 'd["agents"][1]["compact_at"]')" = 256000 ] && [ "$(jq_ 'd["agents"][0]["compact_at"]')" = None ] \
+  && [ "$(jq_ 'd["agents"][1]["sessions"][2]["settings"]')" = "{'model': 'opus', 'compact_window': {'haiku': 133000, '*': 256000}}" ] \
+  && [ "$(jq_ '"window" in d["agents"][1] or "context_window" in str(d)')" = False ]
+check "state: one window, the size of the newest session's --autocompact; an object in the settings; none with no flag" $?
+touch -d '1 minute ago' "$KIT/sessions/dddd.json"; touch "$KIT/sessions/aaaa.json"
+req GET /api/v1/state
+[ "$(jq_ 'd["agents"][1]["compact_at"]')" = None ]
+check "state: the newest session started with no size: no bar" $?
+tm kill-session -t dddd; rm -f "$KIT/sessions/dddd.json"
 # 8. one session stopped: kit kill ID; a session that does not run: 404
 req POST /api/v1/sessions/bbbb/stop; a=$RC
 req POST /api/v1/sessions/cccc/stop; b=$RC

@@ -22,13 +22,13 @@ def old_entry(values, folder):
         n = win[:-1] + "000" if win[-1:] in ("k", "K") else win
         if not n.isdigit():
             raise ValueError("WIN=%s is not a number of tokens" % win)
-        entry["context_window"] = int(n)
+        entry["compact_window"] = config.raised(int(n))
     env = {}
-    for line in values.get("ENVS", "").split("\n"):
+    for n, line in enumerate(values.get("ENVS", "").split("\n"), 1):
         if line.strip():
             k, eq, v = line.partition("=")
             if not eq or not config.ENV_NAME.fullmatch(k):
-                raise ValueError("ENVS: %r is not KEY=VALUE" % line)
+                raise ValueError("ENVS: line %d is not KEY=VALUE" % n)     # not shown: it may hold a key
             env[k] = v
     if env:
         entry["env"] = env

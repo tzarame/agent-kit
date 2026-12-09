@@ -39,6 +39,11 @@
    "name": "toolsmith",
    "source": "./content/plugins/toolsmith",
    "description": "Work on the kit itself and on the configuration of Claude Code: where each thing is set."
+  },
+  {
+   "name": "tutor",
+   "source": "./content/plugins/tutor",
+   "description": "Teaching: the agent tutor takes a person from what they know to mastery of a topic by questions, with Jane Street's skill socratic-tutor."
   }
  ]
 }

@@ -1,6 +1,7 @@
 {
   "role": "design.md",
   "system_prompt": "../plugins/agent-kit/system-prompt.md",
+  "plugin_agent": "design:design",
   "plugins": [
     "design"
   ],
@@ -28,7 +29,8 @@
     "claude-code-guide",
     "Plan",
     "statusline-setup",
-    "web-fetch"
+    "web-fetch",
+    "fork"
   ],
   "tools": [
     "Bash",
@@ -46,6 +48,7 @@
     "EnterPlanMode",
     "ExitPlanMode",
     "ReadNotifications",
+    "SubscribePR",
     "ListAgents",
     "PushNotification",
     "SendUserFile",
@@ -60,8 +63,11 @@
     "WebSearch",
     "WebFetch"
   ],
-  "context_window": {
+  "compact_window": {
     "haiku": 133000,
     "*": 256000
+  },
+  "env": {
+    "CLAUDE_CODE_FORK_SUBAGENT": "0"
   }
 }

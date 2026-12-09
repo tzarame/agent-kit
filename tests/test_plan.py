@@ -1,7 +1,8 @@
 """test_plan.py - kit/plan.py: the start's keys, and the session's config, environment and command line from plain
 values, as the scenarios of session-settings and agent-launch say.
     python3 -m unittest discover -s tests"""
-import json, unittest
+import json, re, unittest
+from unittest import mock
 
 from kit import config, engines, plan
 from kit.plan import PlanError
@@ -27,7 +28,7 @@ KITLIKE = {"system_prompt": "/k/prompt.md", "agent": "dev"}
 PROMPT = ["--system-prompt", "The rules.\n\nYou are a developer.\n", "--system-prompt-snapshot", "off"]
 
 
-def start(project=None, user=None, args=("web",), sid="ab12"):
+def start(project=None, user=None, args=("web",), sid="ab12", machine=None):
     """the plan of `kit start ARGS` with the user's config, as kit start layers it"""
     user = dict(user or {}, version=KIT["version"])
     if project is not None:
@@ -45,7 +46,7 @@ def start(project=None, user=None, args=("web",), sid="ab12"):
     texts["subagents"] = plan.subagents(config.over(fields, layer),
                                         lambda n: config.agent(user, n, SUBS.get, SUBS),
                                         lambda path: ROLES[path.rsplit("/", 1)[1][:-3]])
-    return engines.make(name, entry, fields, sid, PLUGINS, layer, given, None, texts=texts,
+    return engines.make(name, entry, fields, sid, PLUGINS, layer, given, machine, texts=texts,
                      mcp_file="/c/sessions/%s.mcp.json" % sid)
 
 
@@ -80,9 +81,9 @@ class TheKeys(unittest.TestCase):
         s = start({"agent": "cheap"}, user, args=("web", "--agent", "big", "--max"))
         self.assertEqual([flag(s["argv"], f) for f in ("--model", "--effort")], ["opus", "max"])
         self.assertEqual(s["keys"], ["--agent", "big", "--max"])
-        s = start({"agent": "cheap"}, user, args=("web", "--window", "132k"))
-        self.assertEqual((flag(s["argv"], "--autocompact"), s["env"]["CLAUDE_CODE_AUTO_COMPACT_WINDOW"]),
-                         (None, "132000"))
+        s = start({"agent": "cheap"}, user, args=("web", "--compact", "132k"))
+        self.assertEqual((flag(s["argv"], "--autocompact"), s["env"].get("CLAUDE_CODE_AUTO_COMPACT_WINDOW")),
+                         ("132000", None))
         s = start(user=dict(user, session={"agent": "big"}))
         self.assertEqual(flag(s["argv"], "--model"), "opus")
         with self.assertRaises(config.ConfigError) as e:
@@ -113,18 +114,17 @@ class TheKeys(unittest.TestCase):
         self.assertEqual(flag(s["argv"], "--append-system-prompt"), "You are a developer.\n")
         self.assertEqual(dirs(s["argv"]), ["/k/plugins/agent-kit", "/k/plugins/dev", "/s/plugins/langfuse"])
 
-    def test_the_window(self):
-        self.assertEqual(plan.parse_start(["web", "--window", "132k"])[2],
-                         {"context_window": 132000, "compact_window": None})
-        self.assertEqual(plan.parse_start(["web", "--window", "200000"])[2]["context_window"], 200000)
-        self.assertEqual(plan.parse_start(["web", "--window", "1k", "--window", "default"])[2], {})
+    def test_the_window_s_key_is_gone(self):
+        for args in (["web", "--window", "132k"], ["web", "--window"], ["web", "--window", "default"]):
+            with self.assertRaises(PlanError) as e:
+                plan.parse_start(args)
+            self.assertIn("--window is gone; --compact N in its place", str(e.exception))
 
     def test_the_compaction_key(self):
-        self.assertEqual(plan.parse_start(["web", "--compact", "200k"])[2],
-                         {"context_window": None, "compact_window": 200000})
-        both = plan.parse_start(["web", "--window", "132k", "--compact", "200k"])[2]
-        self.assertEqual(both, {"context_window": None, "compact_window": 200000})
-        self.assertEqual(plan.parse_start(["web", "--compact", "1k", "--compact", "default"])[2], {})
+        self.assertEqual(plan.parse_start(["web", "--compact", "200k"])[2], {"compact_window": 200000})
+        self.assertEqual(plan.parse_start(["web", "--compact", "200000"])[2]["compact_window"], 200000)
+        self.assertEqual(plan.parse_start(["web", "--compact", "100000"])[2]["compact_window"], 100000)
+        self.assertEqual(plan.parse_start(["web", "--compact", "200k", "--compact", "default"])[2], {})
         s = start(args=("web", "--compact", "200k"))
         self.assertEqual(s["argv"][s["argv"].index("--autocompact") + 1], "200000")
         self.assertNotIn("CLAUDE_CODE_AUTO_COMPACT_WINDOW", s["env"])
@@ -132,11 +132,18 @@ class TheKeys(unittest.TestCase):
             with self.assertRaises(plan.PlanError) as e:
                 plan.parse_start(["web"] + bad)
             self.assertIn("--compact", str(e.exception))
-        for bad in ("big", "0", "-1", "100000k", "1.5k"):
-            with self.assertRaises(PlanError):
-                plan.parse_start(["web", "--window", bad])
-        with self.assertRaises(PlanError):
-            plan.parse_start(["web", "--window"])
+        for bad in ("big", "0", "-1", "100000k", "1.5k", "1", "200", "99999", "99k"):
+            with self.assertRaises(PlanError) as e:
+                plan.parse_start(["web", "--compact", bad])
+            self.assertIn("--compact %s: a number of tokens from 100000 to 99999999" % bad, str(e.exception))
+
+    def test_a_size_claude_code_does_not_take(self):
+        """Claude Code refuses --autocompact under 100000 and ends: the session would end as it starts"""
+        for n in (1, 200, 99999):
+            with self.assertRaises(PlanError) as e:
+                start({"compact_window": n})
+            self.assertIn("compact_window: %d is under 100000" % n, str(e.exception))
+        self.assertEqual(flag(start({"compact_window": 100000})["argv"], "--autocompact"), "100000")
 
     def test_a_dry_run(self):
         self.assertTrue(plan.parse_start(["web", "--dry-run"])[4])
@@ -215,8 +222,14 @@ class TheCommandLine(unittest.TestCase):
         self.assertEqual(flag(s["argv"], "--name"), "web-x9y8")
         self.assertEqual(flag(s["argv"], "--remote-control-session-name-prefix"), "web")
         s = start({"name_prefix": "my", "name_postfix": "a1"}, sid="x9y8")
-        self.assertEqual(flag(s["argv"], "--name"), "my-web-x9y8-a1")
-        self.assertEqual(flag(s["argv"], "--remote-control-session-name-prefix"), "my-web-a1")
+        self.assertEqual(flag(s["argv"], "--name"), "web-my-x9y8-a1")
+        self.assertEqual(flag(s["argv"], "--remote-control-session-name-prefix"), "web-my-a1")
+        # the agent's name after the ID, its : and / as -, so two sessions of one project are told apart
+        s = start({"name_prefix": "my", "name_postfix": "a1", "agent": "qa"}, sid="x9y8")
+        self.assertEqual(flag(s["argv"], "--name"), "web-my-x9y8-qa-a1")
+        self.assertEqual(flag(s["argv"], "--remote-control-session-name-prefix"), "web-my-qa-a1")
+        self.assertEqual(plan.names("web", "x9y8", {"name_prefix": None, "name_postfix": None, "agent": "team:qa"}),
+                         ("web-x9y8-team-qa", "web-team-qa"))
         s = start({"remote_control": False})
         self.assertNotIn("--remote-control", s["argv"])
         self.assertNotIn("--remote-control-session-name-prefix", s["argv"])
@@ -277,58 +290,68 @@ class TheCommandLine(unittest.TestCase):
 
 
 class TheWindow(unittest.TestCase):
-    def test_the_window_by_the_model(self):
-        by_model = {"context_window": {"haiku": 113000, "*": 200000}}
-        for model, w in (("haiku", "113000"), ("claude-haiku-4-5", "113000"), ("sonnet", "200000"),
-                         ("opus", "200000"), ("fable", "200000"), ("claude-opus-4-7", "200000")):
-            s = start(dict(by_model, model=model))
-            self.assertEqual(s["env"]["CLAUDE_CODE_AUTO_COMPACT_WINDOW"], w, model)
-            self.assertNotIn("CLAUDE_CODE_AUTO_COMPACT_WINDOW", start({"model": model})["env"])
-        self.assertEqual(start(by_model)["env"]["CLAUDE_CODE_AUTO_COMPACT_WINDOW"], "200000")
-        s = start({"context_window": {"haiku": 113000, "opus": None}, "model": "opus"})
-        self.assertIn("CLAUDE_CODE_AUTO_COMPACT_WINDOW", s["unset"])
-        s = start({"context_window": {"haiku": 113000}, "model": "sonnet"})
-        self.assertIn("CLAUDE_CODE_AUTO_COMPACT_WINDOW", s["unset"])
-        s = start({"context_window": {"haiku": 1000, "claude-haiku-4-5": 2000}, "model": "claude-haiku-4-5"})
-        self.assertEqual(s["env"]["CLAUDE_CODE_AUTO_COMPACT_WINDOW"], "2000")
-
-    def test_a_window_of_the_key_wins_over_the_model(self):
-        s = start(args=("web", "--window", "300k"))
-        self.assertEqual(s["env"]["CLAUDE_CODE_AUTO_COMPACT_WINDOW"], "300000")
-
-    def test_the_hard_window(self):
-        s = start({"context_window": 132000})
-        self.assertEqual(s["env"]["CLAUDE_CODE_AUTO_COMPACT_WINDOW"], "132000")
-        self.assertNotIn("--autocompact", s["argv"])
-        self.assertNotIn("CLAUDE_CODE_AUTO_COMPACT_WINDOW", s["unset"])
-
-    def test_the_soft_window(self):
+    """one window, the soft one: compact_window by the session's model, given as --autocompact N; the start sets
+    no CLAUDE_CODE_AUTO_COMPACT_WINDOW and drops an inherited one unless the session's env gives it"""
+    def test_a_number(self):
         s = start({"compact_window": 200000})
         self.assertEqual(flag(s["argv"], "--autocompact"), "200000")
         self.assertNotIn("CLAUDE_CODE_AUTO_COMPACT_WINDOW", s["env"])
         self.assertIn("CLAUDE_CODE_AUTO_COMPACT_WINDOW", s["unset"])
 
+    def test_the_window_by_the_model(self):
+        by_model = {"compact_window": {"haiku": 133000, "*": 256000}}
+        for model, w in (("haiku", "133000"), ("claude-haiku-5-5", "133000"), ("sonnet", "256000"),
+                         ("opus", "256000"), ("fable", "256000"), ("claude-opus-4-7", "256000")):
+            s = start(dict(by_model, model=model))
+            self.assertEqual(flag(s["argv"], "--autocompact"), w, model)
+            self.assertNotIn("CLAUDE_CODE_AUTO_COMPACT_WINDOW", s["env"])
+            self.assertNotIn("--autocompact", start({"model": model})["argv"])
+        self.assertEqual(flag(start(by_model)["argv"], "--autocompact"), "256000")
+        s = start({"compact_window": {"haiku": 133000, "claude-haiku-4-5": 140000}, "model": "claude-haiku-4-5"})
+        self.assertEqual(flag(s["argv"], "--autocompact"), "140000")
+
+    def test_no_key_for_the_model(self):
+        for w in ({"haiku": 133000}, {"haiku": 133000, "opus": None}):
+            s = start({"compact_window": w, "model": "opus"})
+            self.assertNotIn("--autocompact", s["argv"])
+            self.assertIn("CLAUDE_CODE_AUTO_COMPACT_WINDOW", s["unset"])
+
+    def test_a_size_under_the_least(self):
+        """the resolved size is compared, a number or the model's value of an object; another model's is not"""
+        for w in (90000, {"haiku": 90000, "*": 200000}):
+            with self.assertRaises(PlanError) as e:
+                start({"compact_window": w, "model": "haiku"})
+            self.assertIn("compact_window: 90000 is under 100000", str(e.exception))
+        s = start({"compact_window": {"haiku": 90000, "*": 200000}, "model": "opus"})
+        self.assertEqual(flag(s["argv"], "--autocompact"), "200000")
+
+    def test_the_key_over_an_object(self):
+        s = start({"compact_window": {"haiku": 133000, "*": 256000}}, args=("web", "--compact", "300k"))
+        self.assertEqual(flag(s["argv"], "--autocompact"), "300000")
+        s = start({"compact_window": {"haiku": 133000, "*": 256000}, "model": "haiku"},
+                  args=("web", "--compact", "300k", "--compact", "default"))
+        self.assertEqual(flag(s["argv"], "--autocompact"), "133000")
+
+    def test_an_upper_layer_s_object(self):
+        s = start({"compact_window": 200000, "model": "haiku"},
+                  user={"session": {"compact_window": {"haiku": 133000, "*": 256000}}})
+        self.assertEqual(flag(s["argv"], "--autocompact"), "200000")
+
     def test_no_window(self):
-        s = start({"context_window": None})
+        s = start({"compact_window": None})
         self.assertNotIn("--autocompact", s["argv"])
         self.assertIn("CLAUDE_CODE_AUTO_COMPACT_WINDOW", s["unset"])
 
     def test_the_project_gives_the_variable(self):
-        s = start({"compact_window": 200000, "env": {"CLAUDE_CODE_AUTO_COMPACT_WINDOW": "300000"}})
-        self.assertEqual(s["env"]["CLAUDE_CODE_AUTO_COMPACT_WINDOW"], "300000")
+        s = start({"compact_window": 200000, "env": {"CLAUDE_CODE_AUTO_COMPACT_WINDOW": "150000"}})
+        self.assertEqual(s["env"]["CLAUDE_CODE_AUTO_COMPACT_WINDOW"], "150000")
         self.assertNotIn("CLAUDE_CODE_AUTO_COMPACT_WINDOW", s["unset"])
+        self.assertEqual(flag(s["argv"], "--autocompact"), "200000")
 
-    def test_a_window_for_one_session(self):
-        s = start({"compact_window": 200000}, args=("web", "--window", "132000"))
-        self.assertEqual(s["env"]["CLAUDE_CODE_AUTO_COMPACT_WINDOW"], "132000")
-        self.assertNotIn("--autocompact", s["argv"])
-
-    def test_both_windows(self):
-        with self.assertRaises(PlanError) as e:
-            engines.make("web", {"folder": "/w"}, dict(KIT["session"], context_window=132000, compact_window=200000),
-                      "ab12", PLUGINS)
-        self.assertIn("context_window", str(e.exception))
-        self.assertIn("compact_window", str(e.exception))
+    def test_the_hard_window_is_refused(self):
+        with self.assertRaises(config.ConfigError) as e:
+            start({"context_window": 132000})
+        self.assertIn("projects.web.context_window is gone: compact_window in its place", str(e.exception))
 
 
 class ThePluginsLines(unittest.TestCase):
@@ -384,7 +407,8 @@ class TheEnvironment(unittest.TestCase):
                                     "CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS": "100000",
                                     "AGENT_KIT_SESSION": "ab12", "AGENT_KIT_PROMPT": "0",
                                     "AGENT_KIT_DESIGN_DIR": "design"})
-        self.assertEqual(s["unset"], ["CLAUDE_CODE_AUTO_COMPACT_WINDOW", "AGENT_KIT_ROLE", "AGENT_KIT_PLUGIN_PROMPTS",
+        self.assertEqual(s["unset"], ["CLAUDE_CODE_AUTO_COMPACT_WINDOW", "AGENT_KIT_ROLE", "AGENT_KIT_TASK",
+                                      "CLAUDE_CODE_DISABLE_NOTIFICATION_PRESENCE_CHECK", "AGENT_KIT_PLUGIN_PROMPTS",
                                       "CLAUDE_CODE_SUBAGENT_MODEL", "CLAUDE_CODE_SUBAGENT_EFFORT"])
         s = start({"subagent_model": "haiku", "subagent_effort": "low"})
         self.assertEqual((s["env"]["CLAUDE_CODE_SUBAGENT_MODEL"], s["env"]["CLAUDE_CODE_SUBAGENT_EFFORT"]),
@@ -545,11 +569,13 @@ class TheToolsAndSkills(unittest.TestCase):
         self.assertEqual(flag(start({"tools": []})["argv"], "--tools"), "")
 
     def test_the_tools_only_the_subagents_have(self):
-        """--tools is the pool; the session is started as an agent whose tools are its own list"""
+        """--tools is the pool; the session is started as an agent that takes the subagents' own tools away, and
+        names no tools list, which would drop the MCP tools"""
         s = start(dict(KITLIKE, tools=["Bash", "Read", "Agent"], subagent_tools=["WebSearch", "Read", "WebFetch"]))
         self.assertEqual(flag(s["argv"], "--tools"), "Bash,Read,Agent,WebSearch,WebFetch")
         self.assertEqual(flag(s["argv"], "--agent"), "kit-session")
-        self.assertEqual(json.loads(flag(s["argv"], "--agents"))["kit-session"]["tools"], ["Bash", "Read", "Agent"])
+        self.assertEqual(json.loads(flag(s["argv"], "--agents"))["kit-session"]["disallowedTools"], ["WebSearch", "WebFetch"])
+        self.assertNotIn("tools", json.loads(flag(s["argv"], "--agents"))["kit-session"])
         # the agent the session is started as carries the session's prompt: Claude Code takes the agent's
         self.assertEqual(json.loads(flag(s["argv"], "--agents"))["kit-session"]["prompt"],
                          flag(s["argv"], "--system-prompt"))
@@ -597,6 +623,20 @@ class TheToolsAndSkills(unittest.TestCase):
         plain = flag(start()["argv"], "--settings")
         self.assertNotIn("enabledPlugins", plain)
         self.assertNotIn("permissions", plain)
+
+    def test_the_tools_that_ask_first(self):
+        rules = ["mcp__kit__start", "Bash(git push *)"]
+        got = json.loads(flag(start({"ask_first": rules})["argv"], "--settings"))
+        self.assertEqual(got["permissions"], {"ask": rules})
+        got = json.loads(flag(start({"ask_first": rules, "subagents_off": ["Plan"]})["argv"], "--settings"))
+        self.assertEqual(got["permissions"], {"deny": ["Agent(Plan)"], "ask": rules})
+        # the agents the start denies (split-agents-orchestrator) stand beside the ask rules, after subagents_off
+        f = dict(config.defaults()["session"], ask_first=rules, subagents_off=["Plan"])
+        self.assertEqual(json.loads(plan._settings(f, ["dev:dev", "Plan", "dev:dev"]))["permissions"],
+                         {"deny": ["Agent(Plan)", "Agent(dev:dev)"], "ask": rules})
+        for bad in ("mcp__kit__start", [""], [" x"], ["a\nb"], [1]):
+            with self.assertRaises(config.ConfigError):
+                config.check({"session": {"ask_first": bad}}, "t")
 
 
 SERVERS = {"docs": {"command": "docs-server", "args": ["--key", "arg_secret"], "env": {"DOCS_TOKEN": "tok_secret"}},
@@ -650,6 +690,16 @@ class TheSessionsConfig(unittest.TestCase):
         self.assertEqual(flag(b["argv"], "--name"), "web-bbbb")
 
 
+# the GitHub App's variables of a machine, as gh-app.sh env gives them
+APP = {"PATH": "/k/install/bin:/usr/bin", "GIT_CONFIG_KEY_0": "credential.https://github.com.helper",
+       "GIT_CONFIG_VALUE_0": "", "GIT_CONFIG_KEY_1": "credential.https://github.com.helper",
+       "GIT_CONFIG_VALUE_1": "!bash /k/install/gh-app.sh git-credential", "GIT_CONFIG_COUNT": "3",
+       "AGENT_KIT_MACHINE": "me@box"}
+# the variables a start sets that are shown only as fingerprints on purpose (shown-every-value, decision 2)
+HIDDEN_ON_PURPOSE = re.compile(r"OPENCODE_CONFIG_CONTENT|GIT_CONFIG_(KEY|VALUE)_[0-9]+")
+DB = "postgres://kit:pa55word@db.example.org/web"
+
+
 class TheFingerprint(unittest.TestCase):
     def test_a_token_in_the_project_s_variables(self):
         s = start({"env": {"GH_TOKEN": "ghs_secret123", "OPENAI_API_KEY": "sk-zzz", "PLAIN": "seen"}})
@@ -660,9 +710,87 @@ class TheFingerprint(unittest.TestCase):
         self.assertEqual(shown["env"]["GH_TOKEN"], plan.fingerprint("ghs_secret123"))
         self.assertEqual(shown["config"]["env"]["OPENAI_API_KEY"], plan.fingerprint("sk-zzz"))
         self.assertRegex(shown["env"]["GH_TOKEN"], r"^sha256:[0-9a-f]{12}$")
-        self.assertEqual(shown["env"]["PLAIN"], "seen")
+        self.assertEqual(shown["env"]["PLAIN"], plan.fingerprint("seen"))
         self.assertEqual(shown["argv"], s["argv"])
         self.assertEqual(s["env"]["GH_TOKEN"], "ghs_secret123")
+
+    def test_a_secret_under_another_name(self):
+        s = start({"env": {"DATABASE_URL": DB}})
+        shown = plan.shown(s)
+        self.assertNotIn("pa55word", json.dumps(shown))
+        self.assertEqual((shown["env"]["DATABASE_URL"], shown["config"]["env"]["DATABASE_URL"]),
+                         (plan.fingerprint(DB),) * 2)
+        self.assertEqual(s["env"]["DATABASE_URL"], DB)             # the session gets it whole
+        self.assertEqual(plan.kept(s)["env"]["DATABASE_URL"], DB)  # and its own file keeps it
+
+    def test_a_harmless_variable_and_the_kit_s_own(self):
+        shown = plan.shown(start({"env": {"CLAUDE_CODE_MAX_OUTPUT_TOKENS": "64000"}, "subagent_model": "haiku"}))
+        self.assertEqual(shown["env"]["CLAUDE_CODE_MAX_OUTPUT_TOKENS"], "64000")
+        self.assertEqual(shown["config"]["env"]["CLAUDE_CODE_MAX_OUTPUT_TOKENS"], "64000")
+        self.assertEqual((shown["env"]["AGENT_KIT_SESSION"], shown["env"]["CLAUDE_CODE_SUBAGENT_MODEL"]),
+                         ("ab12", "haiku"))
+
+    def test_the_app_s_variables(self):
+        shown = plan.shown(start(machine=APP))["env"]
+        self.assertEqual((shown["PATH"], shown["GIT_CONFIG_COUNT"], shown["AGENT_KIT_MACHINE"]),
+                         (APP["PATH"], "3", "me@box"))
+        self.assertEqual(shown["GIT_CONFIG_VALUE_1"], plan.fingerprint(APP["GIT_CONFIG_VALUE_1"]))
+
+    def test_a_value_that_is_no_string(self):
+        self.assertEqual(plan.shown({"env": {"PATH": 1, "X": None}}),
+                         {"env": {"PATH": plan.fingerprint(1), "X": plan.fingerprint(None)}})
+
+    def test_a_listed_name_of_a_secret_s_form_is_hidden_still(self):
+        with mock.patch.object(plan, "PLAIN_VARS", plan.PLAIN_VARS | {"MY_TOKEN"}):
+            self.assertEqual(plan.shown({"env": {"MY_TOKEN": "t"}}), {"env": {"MY_TOKEN": plan.fingerprint("t")}})
+        self.assertFalse([n for n in plan.PLAIN_VARS if plan.SECRET.search(n)])
+
+    def test_a_variable_of_another_layer(self):
+        user = {"session": {"env": {"NOTE": "a note"}}, "agents": {"dev": {"env": {"HOST_URL": "https://h"}}}}
+        shown = plan.shown(start({}, user, args=("web", "--agent", "dev")))
+        for where in (shown["env"], shown["config"]["env"]):
+            self.assertEqual((where["NOTE"], where["HOST_URL"]),
+                             (plan.fingerprint("a note"), plan.fingerprint("https://h")))
+
+    def test_a_migration_s_record(self):
+        old = {"version": 2, "profiles": {"p": {"env": {"DATABASE_URL": DB}}}, "agents": {"p": {}}}
+        moves = config.migrate(old, KIT)[1]
+        self.assertIn({"drop": "profiles.p", "value": {"env": {"DATABASE_URL": DB}}}, moves)
+        self.assertNotIn("pa55word", json.dumps(plan.shown(moves)))
+        dropped = plan.shown([{"drop": "projects.web.env", "value": {"DATABASE_URL": DB, "MCP_TIMEOUT": "9"}},
+                              {"drop": "projects.web.environment", "value": {"A": "b"}}])
+        self.assertEqual(dropped[0]["value"], {"DATABASE_URL": plan.fingerprint(DB), "MCP_TIMEOUT": "9"})
+        self.assertEqual(dropped[1]["value"], {"A": "b"})            # no field env: not a set of variables
+
+    def test_a_set_of_variables_that_is_no_object(self):
+        self.assertEqual(plan.shown({"session": {"env": "DATABASE_URL=" + DB}}),
+                         {"session": {"env": plan.fingerprint("DATABASE_URL=" + DB)}})
+        self.assertEqual(plan.shown({"drop": "session.env", "value": ["DATABASE_URL=" + DB]})["value"],
+                         plan.fingerprint(["DATABASE_URL=" + DB]))
+
+    def test_the_variables_a_start_sets_are_on_the_list(self):
+        texts = dict(TEXTS, plugins={"dev": {"system-prompt.md": "Of dev.\n"}})
+        f = dict(KIT["session"], subagent_model="haiku", subagent_effort="low", plugins=["dev"])
+        claude = engines.make("web", {"folder": "/h/web"}, f, "ab12", PLUGINS, None, (), APP, texts=texts,
+                              mcp_file="/c/sessions/ab12.mcp.json")
+        opencode = engines.make("web", {"folder": "/h/web"}, dict(KIT["session"], engine="opencode",
+                                model="openai/gpt-5", permission_mode="manual"), "ab12", PLUGINS, machine=APP,
+                                texts={}, folders="/c/engines", base=KIT["session"])
+        task = plan.tasked(claude, "Do it.", "web/1")              # a session started for a task sets two more
+        self.assertEqual(set(task["env"]) - set(claude["env"]), {plan.TASK_VAR, plan.UNWATCHED_VAR})
+        self.assertEqual(plan.shown(task)["env"][plan.TASK_VAR], "web/1")
+        for doc in (claude, opencode, task):
+            off = [n for n in doc["env"] if n not in plan.PLAIN_VARS and not HIDDEN_ON_PURPOSE.fullmatch(n)]
+            self.assertEqual(off, [], "a variable of the kit that is neither shown nor hidden on purpose")
+        # the test above reaches each variable the kit sets today; AGENT_KIT_ROLE is set by no engine, only left
+        # out, and the window's variable by a start that #312 changes
+        self.assertEqual(set(claude["env"]) | set(opencode["env"]),
+                         {plan.SESSION_VAR, plan.PROMPT_VAR, plan.PLUGIN_PROMPTS_VAR, plan.DESIGN_VAR,
+                          "AGENT_KIT_MACHINE", "PATH", "GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_KEY_1",
+                          "GIT_CONFIG_VALUE_0", "GIT_CONFIG_VALUE_1", "CLAUDE_CODE_SUBAGENT_MODEL",
+                          "CLAUDE_CODE_SUBAGENT_EFFORT", plan.IDLE_VAR, plan.ADVISOR_VAR, plan.CONNECTORS_VAR,
+                          "OPENCODE_CONFIG_DIR", "OPENCODE_CONFIG_CONTENT", "OPENCODE_DISABLE_AUTOUPDATE",
+                          "OPENCODE_DISABLE_CLAUDE_CODE"} | ({plan.WINDOW_VAR} & set(claude["env"])))
 
 
 if __name__ == "__main__":

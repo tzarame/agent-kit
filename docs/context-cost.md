@@ -88,8 +88,7 @@ What each does and when it is needed. The kit's own fields are in `docs/config.m
 
 | Setting | What it does | When it is needed | Limits |
 |---|---|---|---|
-| `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, `autoCompactWindow` (the kit: `context_window`) | The window; the compaction comes when the used context is 33 thousand under it | When the context grows fast or the model is cheap and weak with a long context: a smaller window keeps each call cheap. Too small, and compactions cost more than they save | 100000 or more |
-| `--autocompact N` (the kit: `compact_window`) | The same, but `/autocompact` in the session can change it | When the person in the session is to choose | the same |
+| `--autocompact N` (the kit: `compact_window`), `/autocompact` | The size a session compacts at; the compaction comes when the used context is 33 thousand under it, and `/autocompact` in the session moves it for that session. `CLAUDE_CODE_AUTO_COMPACT_WINDOW` and `autoCompactWindow` are the same size set elsewhere; the variable is above the flag, and the kit sets it only from a session's `env` | When the context grows fast or the model is cheap and weak with a long context: a smaller window keeps each call cheap. Too small, and compactions cost more than they save | 100000 or more |
 | `idleCompaction` (the kit: `idle_compact`) | Compacts a session about an hour after its last request, while the cache lives | Always, where sessions are left and come back: leave it on | on by default; needs a cache of an hour |
 | `CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS` (the kit: `idle_compact_from`, 100000) | The used context from which the idle compaction applies | Lower it to 100000: most costly returns here had a context of 100 to 200 thousand | default 200000, 100000 at least |
 | `promptCacheTtl` (the kit: `cache_life`) | The life of the main conversation's cache | `5m` only for an agent that works alone with no pause over five minutes; else leave the hour | `5m` or `1h` |
@@ -99,6 +98,10 @@ What each does and when it is needed. The kit's own fields are in `docs/config.m
 
 - The threshold of the auto-compaction is the size of the **used** context at which it comes, not the free part.
   By calculation, with a growth of 2 thousand a call the best is about 100 thousand; 85 to 125 is within 5%.
+- Measured on the staging on 2026-12-06 (Claude Code 2.1.337, Haiku 5.5, `--autocompact 100000`, files read):
+  the session compacted twice and a subagent of it on the same model twice, each at the first check past 67
+  thousand. The check comes before a call and takes a new tool result by an estimate (here about 4 characters
+  a token, for a text of 2.3), so one large result carried a call to 71.9 thousand before the compaction.
 - The idle compaction cannot run when the auto-compaction comes under 100 thousand (a window of 132 thousand
   compacts at 99). Where it ran, a return wrote 49 thousand tokens in place of 314 thousand.
 - A life of five minutes for the main conversation is about a tie on a machine where the agent works alone

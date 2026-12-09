@@ -135,11 +135,13 @@ class Api:
 
     def _agent(self, p, sessions):
         """a project and its sessions that run; a session differs when it runs with other fields than a new one
-        of the project would get"""
+        of the project would get. compact_at: the size its newest running session compacts at, the context's bar
+        divides by it; none with no session or no size"""
         view = dict(p)
         shown = [k for k, _ in projects.FIELDS]
         view["sessions"] = [dict(s, differs=any(s[k] != p[k] for k in shown)) for s in sessions]
         view["running"] = bool(sessions)
+        view["compact_at"] = max(sessions, key=lambda s: s["started"])["compact_at"] if sessions else None
         view["context"] = context.tokens(self.home, p["dir"])
         # no data: the kit does not write a session's reports, and gives a session no telemetry settings yet
         view["last_event"] = view["answers"] = None

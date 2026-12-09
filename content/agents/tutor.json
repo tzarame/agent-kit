@@ -1,0 +1,76 @@
+{
+  "role": "tutor.md",
+  "system_prompt": "../plugins/agent-kit/system-prompt.md",
+  "plugin_agent": "tutor:tutor",
+  "plugins": [
+    "tutor"
+  ],
+  "bundled_skills_off": [
+    "dataviz",
+    "artifact-design",
+    "artifact-diagramming",
+    "artifact-capabilities",
+    "update-config",
+    "keybindings-help",
+    "ship-local",
+    "steward",
+    "fewer-permission-prompts",
+    "claude-approvals",
+    "loop",
+    "schedule",
+    "claude-api",
+    "workflow-authoring",
+    "claude-in-chrome",
+    "run",
+    "plugin-authoring",
+    "init"
+  ],
+  "builtin_plugins_off": [
+    "cc-plugin-easel"
+  ],
+  "subagents_off": [
+    "claude",
+    "claude-code-guide",
+    "Plan",
+    "statusline-setup",
+    "web-fetch",
+    "fork"
+  ],
+  "tools": [
+    "Bash",
+    "Read",
+    "Edit",
+    "Write",
+    "Skill",
+    "Agent",
+    "AskUserQuestion",
+    "ToolSearch",
+    "SendMessage",
+    "TaskStop",
+    "Monitor",
+    "NotebookEdit",
+    "EnterPlanMode",
+    "ExitPlanMode",
+    "ReadNotifications",
+    "SubscribePR",
+    "ListAgents",
+    "PushNotification",
+    "SendUserFile",
+    "CronCreate",
+    "CronDelete",
+    "CronList",
+    "EnterWorktree",
+    "ExitWorktree"
+  ],
+  "subagent_tools": [
+    "WebSearch",
+    "WebFetch"
+  ],
+  "compact_window": {
+    "haiku": 133000,
+    "*": 256000
+  },
+  "env": {
+    "CLAUDE_CODE_FORK_SUBAGENT": "0"
+  }
+}
