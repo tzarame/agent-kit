@@ -56,7 +56,7 @@ project's folder trusted in `~/.claude.json`, so a session does not wait on the 
 | See what a start would do, with no change | `kit start PROJECT --dry-run`, or `kit setup --dry-run` |
 | See the sessions: the running ones, then those that ended | `kit list` |
 | Bring an ended session back, with its own conversation | `kit restart ID`, with an ID of the ended ones of `kit list`; or `kit start` with no project, and the number of one |
-| Make this machine the control centre: `kit list` and `kit start` with no project show the sessions of the centre's hosts too, and open one there or bring it back there | `kit setup --centre` |
+| Make this machine the control centre: its page is kept up as a service of the user, from the machine's start (no root), and `kit list` and `kit start` with no project show the sessions of the centre's hosts too, and open one there or bring it back there. `kit setup --no-centre` takes it off and keeps the centre's hosts and keys | `kit setup --centre` |
 | Open a session, or stop it | `kit attach ID`, `kit kill ID` |
 | Start a session anew, after the config, an agent, a plugin or an MCP server changed, or after an update: the ID, the terminal that has it open and the conversation stay | `kit restart ID`; with keys, as `kit restart ID --opus`, they come after those it was started with |
 | Put an MCP server into the config, move one in from Claude Code's files, or see a project's | `kit mcp add NAME --project PROJECT --file FILE`, `kit mcp take NAME user --agent AGENT`, `kit mcp list PROJECT` |
@@ -74,7 +74,7 @@ GitHub repository: `kit start` clones it when its folder is missing. A project o
 `ROOT/NAME`.
 
 Each `kit start` is a new tmux session with a random ID, so several sessions of one project can run side by side.
-A session continues the last conversation of its folder; `kit start PROJECT --new` begins a new one, and so does
+A session continues its agent's last conversation in its folder, and begins a new one when the folder's last is another agent's or a running session is in it; `kit start PROJECT --new` begins a new one, and so does
 `/clear` in the session. The session goes on after the terminal or the ssh connection is closed: `kit attach ID`
 opens it again.
 
@@ -259,8 +259,10 @@ Read `kit.log` first when a session did not get what you expected.
   another device of the same Tailscale user it opens with no key; anyone else needs the key
   (`python3 dashboard/dash.py key`). It is a program beside the kit: a session runs the same with it off. It is
   frozen: it is mended, and it gets nothing new ("Two products" below).
-- The control centre: `python3 centre/centre.py [--bind ADDR] [--port N]` (127.0.0.1, port 8766, by default) is
-  one page for several machines. Projects lists the projects of every host with their sessions and tasks; a task
+- The control centre: `kit setup --centre` installs it (the user's unit `kit-centre.service` runs it from the
+  machine's start, and `kit update` starts it anew with the new code), and `kit centre [--bind ADDR] [--port N]`
+  runs it by hand (the machine's Tailscale address, else 127.0.0.1; port 8766). It is not `kit dashboard`, the
+  page of one machine. It is one page for several machines. Projects lists the projects of every host with their sessions and tasks; a task
   is shown, given and dropped there, and a question of one answered. Hosts adds a machine over ssh (a port and a
   jump host too), with the centre's own key, or an Incus, and installs the kit there; an agent is started and
   stopped on a host or in a machine of an Incus. It reaches a host's kit on this machine or over ssh, and lets a

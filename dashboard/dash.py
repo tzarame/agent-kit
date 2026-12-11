@@ -28,16 +28,7 @@ def version():
     return "dev"
 
 
-def tailscale_address():
-    """the machine's first Tailscale IPv4 address; None when Tailscale is not there, is down or gives another thing"""
-    try:
-        r = subprocess.run(["tailscale", "ip", "-4"], capture_output=True, text=True, timeout=5,
-                           stdin=subprocess.DEVNULL)
-    except (OSError, subprocess.SubprocessError):
-        return None
-    first = r.stdout.split()[0] if r.returncode == 0 and r.stdout.split() else ""
-    parts = first.split(".")
-    return first if len(parts) == 4 and all(p.isdigit() and int(p) < 256 for p in parts) else None
+tailscale_address = access.tailscale_address   # the centre's too
 
 
 def settings(home, env, arg_port):
@@ -85,7 +76,14 @@ def main(argv=None):
         if bind == "127.0.0.1":
             print("no Tailscale address: the dashboard is on this machine only", flush=True)
     api = http_api.Api(home, key, cfg, version(), page)
-    httpd = http_api.serve(bind, cfg["port"], api)
+    try:
+        httpd = http_api.serve(bind, cfg["port"], api)
+    except OSError as e:
+        line = access.taken(e, "the dashboard", bind, cfg["port"])
+        if line is None:
+            raise
+        print(line, file=sys.stderr, flush=True)
+        return 1
     print("dashboard on http://%s:%d/" % (bind, httpd.server_address[1]), flush=True)
     try:
         httpd.serve_forever()

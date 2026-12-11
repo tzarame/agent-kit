@@ -49,6 +49,9 @@ class Io:
         units = os.path.join(self.home, ".local", "share", "systemd", "user")
         self.unit = os.path.join(units, "kit-autostart.service")
         self.unit_link = os.path.join(units, "default.target.wants", "kit-autostart.service")
+        # the user's unit that keeps the control centre up (the change centre-run), and its link
+        self.centre_unit = os.path.join(units, "kit-centre.service")
+        self.centre_unit_link = os.path.join(units, "default.target.wants", "kit-centre.service")
         # Claude Code's own files that the set-up writes a few keys of
         self.claude_state = os.path.join(self.home, ".claude.json")
         self.claude_settings = os.path.join(self.home, ".claude", "settings.json")
@@ -142,6 +145,21 @@ class Io:
         except OSError:
             return False
         return any(n.endswith(".jsonl") for n in names)
+
+    def chats_by_age(self, folder):
+        """the IDs of the folder's conversations Claude Code keeps, the one written last first"""
+        base, found = self.chats(folder), []
+        try:
+            names = os.listdir(base)
+        except OSError:
+            return []
+        for n in names:
+            if n.endswith(".jsonl") and re.fullmatch(r"[A-Za-z0-9-]{1,64}", n[:-len(".jsonl")]):
+                try:
+                    found.append((os.path.getmtime(os.path.join(base, n)), n[:-len(".jsonl")]))
+                except OSError:
+                    pass
+        return [cid for _, cid in sorted(found, reverse=True)]
 
     def kept(self, folder, cid):
         """whether Claude Code has the conversation of this ID in the folder, to go on with it by --resume"""

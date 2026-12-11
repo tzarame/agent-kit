@@ -220,6 +220,11 @@ class TheStart(Home):
         self.assertIn(plan.fingerprint("s3cret-value"), text)
         self.assertEqual(self.session()["env"]["GH_TOKEN"], "s3cret-value")
 
+    def test_the_address_of_a_repository_is_its_name(self):
+        for word in ("https://github.com/acme/web", "https://github.com/acme/web/", "https://github.com/acme/web.git",
+                     "git@github.com:acme/web.git"):
+            self.assertEqual(plan.parse_start([word])[:2], plan.parse_start(["acme/web"])[:2], word)
+
     def test_a_new_conversation_by_its_key(self):
         web = self.folder("web")
         self.start("web")
@@ -1288,6 +1293,17 @@ class TheCommand(Home):
                                     "--port", "9001"])
         self.assertTrue(os.path.isfile(argv[2]))
 
+    def test_centre_is_the_centre_s_own_program_on_the_tailscale_address(self):
+        for words, given in ((["--port", "9002"], ["--bind", "tailscale", "--port", "9002"]),
+                             (["--bind", "127.0.0.1"], ["--bind", "127.0.0.1"]),
+                             (["mcp-key", "list"], ["mcp-key", "list"])):
+            self.io.calls = []
+            with self.assertRaises(Replaced):
+                self.main("centre", *words)
+            argv = self.calls("exec")[0][1]
+            self.assertEqual(argv[1:], ["-I", os.path.join(ROOT, "centre", "centre.py")] + given)
+            self.assertTrue(os.path.isfile(argv[2]))
+
     def test_the_commands(self):
         self.assertEqual(self.main("list"), 0)
         self.assertEqual(self.main("start"), 2)
@@ -1952,6 +1968,48 @@ class ThePast(Home):
         self.io.listed = "ab12 web\n"
         self.assertEqual(tmux.kill(self.io, ["ab12"]), 0)
         self.assertEqual((self.io.out.getvalue(), past.records(self.io)), ("stopped ab12\n", []))
+
+    def flags(self, sid):
+        argv = self.session(sid)["argv"]
+        return ("--resume", plan_flag(argv, "--resume")) if "--resume" in argv else ("--continue" in argv)
+
+    def test_each_agent_of_a_folder_goes_on_with_its_own_conversation(self):
+        first = self.begun()                                   # the project's own agent
+        self.killed()
+        self.io.ids = ["cd34", "ef56", "gh78"]
+        self.assertEqual(self.start("web", "--agent", "qa"), 0)
+        self.assertIs(self.flags("cd34"), False)               # the folder's last one is another agent's: a new one
+        second = "5ecec735-0000-4000-8000-00000000beef"
+        self.put(self.io.conversation_file("cd34"), second + "\n")
+        self.chat(second)
+        self.killed("cd34")
+        self.assertEqual(self.start("web"), 0)
+        self.assertEqual(self.flags("ef56"), ("--resume", first))
+        self.killed("ef56")
+        self.assertEqual(self.start("web", "--agent", "qa"), 0)
+        self.assertEqual(self.flags("gh78"), ("--resume", second))
+
+    def test_a_conversation_a_running_session_is_in_is_not_joined(self):
+        self.begun()
+        self.io.listed = "ab12 web\n"                          # it runs
+        self.io.ids = ["cd34"]
+        self.assertEqual(self.start("web"), 0)
+        self.assertIs(self.flags("cd34"), False)
+
+    def test_tmux_not_read_and_the_conversation_is_taken_for_one_in_use(self):
+        self.begun()
+        real = self.io.tmux
+        self.io.tmux = lambda args, cwd=None: (1, "", "permission denied") if args[0] == "list-sessions" \
+            else real(args, cwd)
+        self.io.ids = ["cd34"]
+        self.assertEqual(self.start("web"), 0)
+        self.assertIs(self.flags("cd34"), False)
+
+    def test_a_session_that_ended_unseen_gives_its_conversation_back(self):
+        cid = self.begun()                                     # its file is there, tmux lists nothing: the machine
+        self.io.ids = ["cd34"]                                 # was started again
+        self.assertEqual(self.start("web"), 0)
+        self.assertEqual(self.flags("cd34"), ("--resume", cid))
 
     def test_no_record_when_the_conversation_is_not_on_the_machine(self):
         cid = self.begun()

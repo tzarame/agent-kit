@@ -40,6 +40,39 @@ class TheSetUpFiles(Home):
         with open(path, encoding="utf-8") as f:
             return json.load(f)
 
+    def test_the_centre_s_unit_is_written_for_a_centre_and_taken_off(self):
+        """centre-run, decisions 3 and 6: the unit and its link with --centre, and at each later set-up of a centre;
+        --no-centre removes both and sets the field false; the centre's own folder is kept"""
+        self.assertEqual(self.run_(), 0)
+        self.assertFalse(os.path.lexists(self.io.centre_unit))
+        self.assertEqual(self.run_("--centre"), 0)
+        with open(self.io.centre_unit, encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn('ExecStart="%s" centre --wait 120\n' % self.io.command, text)
+        self.assertIn("Restart=always\n", text)
+        self.assertEqual(os.readlink(self.io.centre_unit_link), "../kit-centre.service")
+        os.remove(self.io.centre_unit)
+        self.assertEqual(self.run_(), 0)   # a centre by its field: the unit is back
+        self.assertTrue(os.path.exists(self.io.centre_unit))
+        before = tree(self.home)
+        self.assertEqual(self.run_(), 0)
+        self.assertEqual(tree(self.home), before)
+        keys = os.path.join(self.io.conf, "centre", "hosts.json")
+        self.put(keys, "{}\n")
+        self.assertEqual(self.run_("--no-centre"), 0)
+        self.assertFalse(os.path.lexists(self.io.centre_unit) or os.path.lexists(self.io.centre_unit_link))
+        self.assertIs(self.json(self.io.config)["user"]["centre"], False)
+        self.assertTrue(os.path.exists(keys))
+        self.assertEqual(self.run_(), 0)
+        self.assertFalse(os.path.lexists(self.io.centre_unit))
+        self.assertEqual(self.run_("--centre", "--no-centre"), 2)
+
+    def test_the_preparing_and_the_dry_run_write_no_centre_s_unit(self):
+        self.assertEqual(self.run_("--prepare", "--centre"), 0)
+        self.assertFalse(os.path.lexists(self.io.centre_unit))
+        self.assertEqual(self.run_("--dry-run", "--centre"), 0)
+        self.assertFalse(os.path.lexists(self.io.centre_unit))
+
     def test_a_first_set_up(self):
         self.assertEqual(self.run_(), 0)
         self.assertEqual(os.readlink(self.io.command), os.path.join(ROOT, "bin", "kit"))
@@ -375,6 +408,12 @@ class TheRemoval(Home):
         self.io.answers["kill-session"] = (1, "", "can't find session: ab12")
         self.assertEqual(self.remove(), 0)
         self.assertFalse(os.path.lexists(self.io.command))
+
+    def test_the_centre_s_unit_goes_with_the_installation(self):
+        self.assertEqual(machine.setup_files(self.io, ["--centre"]), 0)
+        self.assertEqual(self.remove(), 0)
+        self.assertIn("systemctl --user stop kit-centre\n", self.io.out.getvalue())
+        self.assertFalse(os.path.lexists(self.io.centre_unit) or os.path.lexists(self.io.centre_unit_link))
 
     def test_the_preparing_never_tries_linger(self):
         self.io.lingers = False

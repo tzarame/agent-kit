@@ -64,7 +64,7 @@ class ThePanelsActions(unittest.TestCase):
 
     def test_the_commands_of_no_person_are_not_in_the_usage(self):
         usage = set(re.findall(r"^  kit ([a-z][a-z-]*)", cli.USAGE, re.M))
-        self.assertEqual(sorted(set(self.a.NOT_AN_ACTION) & usage), ["dashboard"])
+        self.assertEqual(sorted(set(self.a.NOT_AN_ACTION) & usage), ["centre", "dashboard"])   # the two pages
         self.assertEqual(sorted((set(self.a.ON_SCREEN) | set(self.a.NOT_YET)) - usage), [])
 
     def test_each_route_is_one_of_the_centre_and_the_page_asks_it(self):

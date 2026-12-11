@@ -35,8 +35,24 @@ KillMode=process
 WantedBy=default.target
 """
 UNIT_TARGET = "../kit-autostart.service"
+# The centre's unit (the change centre-run, decision 3): the user's own too, kept up by systemd, and started by
+# install/setup.sh, never here. --wait: at the machine's start Tailscale may not have its address yet.
+CENTRE_UNIT = """# agent-kit: written by kit setup-files on each set-up of a control centre; kit setup --no-centre removes it
+[Unit]
+Description=agent-kit: the control centre
+
+[Service]
+Environment=PATH=%%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart="%s" centre --wait 120
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
+"""
+CENTRE_TARGET = "../kit-centre.service"
 OLD_UNIT = (".config", "systemd", "user", "default.target.wants", "agent-kit-autostart.service")
-USAGE = "usage: kit setup-files [--dry-run] [--prepare] [--centre]"
+USAGE = "usage: kit setup-files [--dry-run] [--prepare] [--centre | --no-centre]"
 NOT_DONE = 3            # the exit code when the files are set and an edit is left to the owner (left)
 REMOVE_USAGE = "usage: kit setup --remove [--dry-run]"
 
@@ -192,6 +208,31 @@ def _centre(io, run):
     run.keys(io.config, want, "the user's field centre set to true, the other fields kept")
 
 
+def _centre_unit(io, run):
+    """the centre's unit and its link, written anew when the text differs; the linger is the autostart unit's step"""
+    text = CENTRE_UNIT % io.command.replace("%", "%%")
+    if io.read(io.centre_unit) != text:
+        run.change({"write": io.centre_unit, "content": text}, lambda: io.put(io.centre_unit, text, 0o644),
+                   "wrote the control centre's unit %s" % io.centre_unit)
+    if not io.exists(io.centre_unit_link):
+        run.change({"link": io.centre_unit_link, "to": CENTRE_TARGET},
+                   lambda: io.link(io.centre_unit_link, CENTRE_TARGET),
+                   "enabled the control centre's unit: it runs kit centre from the machine's start")
+
+
+def _no_centre(io, run):
+    """the centre taken off: its link and its unit removed, the user's field centre false; the centre's own folder
+    (its key, its hosts and their keys) is the owner's and is kept"""
+    for path, what in ((io.centre_unit_link, "the control centre's link"), (io.centre_unit, "the control centre's unit")):
+        if io.exists(path):
+            run.change({"removed": path}, lambda path=path: io.remove(path), "removed %s %s" % (what, path))
+
+    def want(doc):
+        user = doc.get("user") if isinstance(doc.get("user"), dict) else {}
+        return {"user": dict(user, centre=False)} if user.get("centre") is True else {}
+    run.keys(io.config, want, "the user's field centre set to false, the other fields kept")
+
+
 def _claude(io, run, fields):
     """the keys of Claude Code's two files, the others kept"""
     version = io.claude_version()
@@ -232,9 +273,12 @@ def setup_log(io, args):
 
 
 def setup_files(io, args):
-    wrong = [a for a in args if a not in ("--dry-run", "--prepare", "--centre")]
+    wrong = [a for a in args if a not in ("--dry-run", "--prepare", "--centre", "--no-centre")]
     if wrong:
         io.err.write("kit setup-files: unknown option %s\n%s\n" % (wrong[0], USAGE))
+        return 2
+    if "--centre" in args and "--no-centre" in args:
+        io.err.write("kit setup-files: --centre and --no-centre together: one of them\n%s\n" % USAGE)
         return 2
     run = Run(io, "--dry-run" in args)
     record, rc = {"command": "setup-files"}, 0
@@ -249,6 +293,10 @@ def setup_files(io, args):
         _config(io, run, kit, has_config)
         if "--centre" in args:
             _centre(io, run)
+        if "--no-centre" in args:
+            _no_centre(io, run)
+        elif "--prepare" not in args and ("--centre" in args or user.get("user", {}).get("centre") is True):
+            _centre_unit(io, run)   # on each set-up of a centre, so an update brings a changed unit
         _claude(io, run, fields)
         for edit in left(io):
             # a step not done: install/setup.sh puts each such line in its summary
@@ -299,7 +347,9 @@ def remove(io, args, sessions):
             new = text.replace(BASHRC, "", 1)
             run.change({"removed": BASHRC, "from": io.bashrc}, lambda: io.put(io.bashrc, new),
                        "removed the kit's PATH line from %s" % io.bashrc)
-        for path, what in ((io.unit_link, "the autostart's link"), (io.unit, "the autostart's unit"),
+        for path, what in ((io.centre_unit_link, "the control centre's link"),
+                           (io.centre_unit, "the control centre's unit"),
+                           (io.unit_link, "the autostart's link"), (io.unit, "the autostart's unit"),
                            (os.path.join(io.home, *OLD_UNIT), "the old kit's autostart link")):
             if io.exists(path):
                 run.change({"removed": path}, lambda path=path: io.remove(path), "removed %s %s" % (what, path))
@@ -311,6 +361,9 @@ def remove(io, args, sessions):
         record["changes"] = run.done
         if not run.dry and (run.done or "error" in record):
             io.log(record)
+    if not run.dry and any(c.get("removed") == io.centre_unit for c in run.done):
+        io.out.write("kit setup --remove: a control centre that runs is stopped with: "
+                     "systemctl --user stop kit-centre\n")
     if not run.dry and run.done:
         io.out.write("kit setup --remove: the user's systemd reads the change at the next login, or now with: "
                      "systemctl --user daemon-reload\n")

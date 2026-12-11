@@ -34,11 +34,11 @@ window() {
 
 # read_keys ARGS: sets PROJECT (the project, or owner/name with a link made owner/name; "" with none), START (0 with
 # --no-start), NOUPD (1 with --no-update), DRY (1 with --dry-run), OLDPLUG (1 with --remove-old-plugins), CENTRE (1
-# with --centre: this machine is the control centre), HELP (1
+# with --centre: this machine is the control centre), NOCENTRE (1 with --no-centre: no longer), HELP (1
 # with --help or -h) and KEYS (the start's keys, for kit start, --dry-run with them). A wrong key exits 2 with a
 # message that names it. A project's name is checked by kit start
 read_keys() {
-  PROJECT="" START=1 NOUPD=0 DRY=0 HELP=0 OLDPLUG=0 PREP=0 CENTRE=0 APPID="" APPKEY="" KEYS=()
+  PROJECT="" START=1 NOUPD=0 DRY=0 HELP=0 OLDPLUG=0 PREP=0 CENTRE=0 NOCENTRE=0 APPID="" APPKEY="" KEYS=()
   case "${1:-}" in
     status|stop|list|agent) key_error "$1: no longer a command of setup.sh: kit list shows the sessions, kit kill ID stops one" ;;
   esac
@@ -52,6 +52,7 @@ read_keys() {
       --prepare) PREP=1 START=0 NOUPD=1 ;;
       --remove-old-plugins) OLDPLUG=1 ;;
       --centre) CENTRE=1 ;;   # the set-up's own key; kit start says it is gone from there
+      --no-centre) NOCENTRE=1 ;;
       --dry-run) DRY=1; KEYS+=("$a") ;;
       --new) KEYS+=("$a") ;;
       --eco | --profile) key_error "$a is gone; an agent in its place: --agent NAME" ;;
@@ -82,6 +83,7 @@ read_keys() {
       *) project "$(gh_name "$a")" ;;
     esac
   done
+  [ "$CENTRE$NOCENTRE" != 11 ] || key_error "--centre and --no-centre together: one of them"
   return 0
 }
 
@@ -112,8 +114,11 @@ usage: setup.sh [PROJECT | owner/name] [KEYS]   set the machine up, then start a
                  sign-in is then a code for that App. With none the sign-in is your own, by gh auth login
   --app-key FILE advanced: the App's private key: checked against GitHub and copied to
                  ~/.config/agent-kit/app-key.pem, so the agent acts as the App itself
-  --centre       this machine is the control centre: kit list and kit start show the sessions of its hosts too
-                 (the config's "user": {"centre": true}; false again by hand)
+  --centre       this machine is the control centre: its page is kept up as a service of the user (the unit
+                 kit-centre.service runs kit centre from the machine's start; no root), and kit list and kit start
+                 show the sessions of its hosts too (the config's "user": {"centre": true})
+  --no-centre    no longer the control centre: the service stopped and removed, the field false; the centre's
+                 hosts and keys (~/.config/agent-kit/centre/) are kept
   --remove-old-plugins   remove the plugins and the marketplace agent-kit that the old kit installed in Claude
                  Code; a session of the old kit that still runs loses them
   --dry-run      change nothing: each step says what it would do, and kit start prints the session's plan

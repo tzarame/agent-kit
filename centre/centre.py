@@ -1,5 +1,7 @@
 """centre.py - the entry of the control centre: arguments, settings, the key, the server.
-    python3 centre/centre.py [--port N] [--bind ADDR]     serve (default 127.0.0.1:8766)
+    python3 centre/centre.py [--port N] [--bind ADDR] [--wait SECONDS]   serve (default 127.0.0.1:8766); --bind
+                    tailscale: on the machine's Tailscale address, asked for up to SECONDS (a unit can start before
+                    Tailscale has it), 127.0.0.1 when it has none. kit centre runs it so (the change centre-run)
     python3 centre/centre.py mcp-key add NAME LEVEL [PROJECT...]   a key of the MCP server, printed once
     python3 centre/centre.py mcp-key list | remove NAME           its keys (never a key itself); one taken back
     python3 centre/centre.py mcp-key system      the system agent's key, into a file of its own, never printed
@@ -119,6 +121,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="centre.py", description="the control centre of the agent dashboards")
     ap.add_argument("--port", type=int, default=None)
     ap.add_argument("--bind", default="127.0.0.1")
+    ap.add_argument("--wait", type=int, default=0)
     args = ap.parse_args(argv)
 
     home = os.path.expanduser("~")
@@ -127,8 +130,20 @@ def main(argv=None):
     with open(os.path.join(HERE, "page.html"), "rb") as f:
         page = f.read()
     api = http_api.Api(home, key, cfg, version(), page)
-    httpd = http_api.serve(args.bind, cfg["port"], api)
-    print("centre on http://%s:%d/" % (args.bind, httpd.server_address[1]), flush=True)
+    bind = args.bind
+    if bind == "tailscale":
+        bind = access.tailscale_address(max(0, args.wait)) or "127.0.0.1"
+        if bind == "127.0.0.1":
+            print("no Tailscale address: the centre is on this machine only", flush=True)
+    try:
+        httpd = http_api.serve(bind, cfg["port"], api)
+    except OSError as e:
+        line = access.taken(e, "the centre", bind, cfg["port"])
+        if line is None:
+            raise
+        print(line, file=sys.stderr, flush=True)
+        return 1
+    print("centre on http://%s:%d/" % (bind, httpd.server_address[1]), flush=True)
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

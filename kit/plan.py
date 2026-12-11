@@ -142,6 +142,9 @@ def parse_start(args):
             raise PlanError("kit start: one project only, not %s and %s" % (name, a))
     if name is None:
         raise PlanError("kit start: the project's name is missing: kit start PROJECT, or owner/name to clone it")
+    address = re.fullmatch(r"(?:https://github\.com/|git@github\.com:)([^/]+/[^/]+?)(?:\.git)?/?", name)
+    if address:   # the repository's address, as the browser or git clone has it, is its owner/name
+        name = address.group(1)
     owner, slash, short = name.rpartition("/")
     if slash and not config.REPO.fullmatch(name):
         raise PlanError("kit start: %s: the owner of a repository has letters, digits and -, and does not start "

@@ -1,7 +1,7 @@
 """access.py - who may call the dashboard (CONTRACT.md "Access"). The decision is pure: the client's address, the
 headers, the settings and a Tailnet object come in; (allowed, status, reason) goes out. Tailscale is asked only
 through Tailnet, which keeps each answer a minute. The API key is made and read here too."""
-import hmac, ipaddress, json, os, secrets, socket, subprocess, time
+import errno, hmac, ipaddress, json, os, secrets, socket, subprocess, time
 
 TAILNET = ipaddress.ip_network("100.64.0.0/10")
 PRIVATE = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7", "fe80::/10")]
@@ -160,3 +160,31 @@ def load_key(path, new=False):
         os.replace(tmp, path)
     with open(path) as f:
         return f.read().strip()
+
+
+def tailscale_address(wait=0, sleep=time.sleep, run=subprocess.run):
+    """the machine's first Tailscale IPv4 address; None when Tailscale is not there, is down or gives another thing.
+    WAIT: seconds to ask again for, each 2 seconds, for a unit that starts before Tailscale has its address"""
+    left = wait
+    while True:
+        try:
+            r = run(["tailscale", "ip", "-4"], capture_output=True, text=True, timeout=5, stdin=subprocess.DEVNULL)
+            first = r.stdout.split()[0] if r.returncode == 0 and r.stdout.split() else ""
+        except FileNotFoundError:
+            return None    # no Tailscale on this machine: nothing to wait for
+        except (OSError, subprocess.SubprocessError):
+            first = ""
+        parts = first.split(".")
+        if len(parts) == 4 and all(p.isdigit() and int(p) < 256 for p in parts):
+            return first
+        if left <= 0:
+            return None
+        sleep(2)
+        left -= 2
+
+
+def taken(e, what, bind, port):
+    """the line for a port that is in use, when the error of the bind is that; None else"""
+    if not isinstance(e, OSError) or e.errno != errno.EADDRINUSE:
+        return None
+    return ("the port %d on %s is taken: %s may be running already; another port: --port N" % (port, bind, what))

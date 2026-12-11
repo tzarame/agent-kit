@@ -39,7 +39,9 @@ this machine
                             the kit needs is missing or broken
   kit update                move the kit to its newest version, and start
                             each session anew when it is idle
-  kit dashboard [--port N]  the web page of this machine's sessions
+  kit centre [--port N]     the control centre: the page of several
+                            machines; kept up by kit setup --centre
+  kit dashboard [--port N]  the older page of this machine alone
   kit mcp list [PROJECT]    the MCP servers of the config and of Claude
                             Code's own files: kit help mcp
   kit mcp add|take|remove   put one into the config, or take one out
@@ -62,7 +64,9 @@ kit start PROJECT [KEYS]
 kit start
   Starts a session of the project in tmux and opens it on this terminal.
   The session goes on when the terminal is closed: kit attach ID opens it
-  again. It continues the last conversation of the project's folder.
+  again. It continues the agent's last conversation in the project's
+  folder; a conversation of another agent, or one a running session is
+  in, is left alone and a new one begins.
 
   With no project: the sessions started before, the running ones and the
   ended ones (kit list), numbered; the number of one opens it, or brings
@@ -72,7 +76,8 @@ kit start
   or Incus), and an ended one brought back there first.
 
   PROJECT  a project of the config, a folder in the home folder (or in
-           AGENT_KIT_ROOT), or owner/name of a GitHub repository, which
+           AGENT_KIT_ROOT), or owner/name of a GitHub repository (its
+           address https://github.com/owner/name too), which
            is cloned when its folder is missing
 
   The keys hold for this start only and win over the config:
@@ -224,17 +229,34 @@ kit update [--no-restart]
   as kit setup; without installation: what a start needs), and then
   starts each running session anew when it is idle (kit restart --all),
   so it runs the new code. It asks nothing.
-  --no-restart  the sessions keep the old code until kit restart
+  --no-restart  the sessions keep the old code until kit restart, and a running
+                control centre until systemctl --user restart kit-centre
   The last line says what happened. Exit code: 0 at the newest; 1 the
   copy was not moved; 2 a wrong key; 3 it moved, and the set-up left
   work not done (the sessions are not started anew then).
 """,
     "dashboard": """\
 kit dashboard [--port N]
-  Runs the web page of this machine until Ctrl-C: the projects, the
-  sessions, a console, the files. It listens on the machine's Tailscale
-  address, else on 127.0.0.1. The port: --port N, else the variable
-  AGENT_KIT_DASH_PORT, else PORT of dashboard.env, else 8765.
+  Runs the web page of this machine alone until Ctrl-C: the projects,
+  the sessions, a console, the files. It is the older page and gets
+  nothing new: the page of several machines, with the tasks and the
+  hosts, is the control centre, kit centre.
+  It listens on the machine's Tailscale address, else on 127.0.0.1. The
+  port: --port N, else the variable AGENT_KIT_DASH_PORT, else PORT of
+  dashboard.env, else 8765.
+""",
+    "centre": """\
+kit centre [--port N] [--bind ADDR]
+kit centre mcp-key add NAME LEVEL [PROJECT...] | list | remove NAME | system
+  Runs the control centre until Ctrl-C: one page for this machine and
+  the hosts added to it, with their projects, sessions and tasks. It
+  listens on the machine's Tailscale address, else on 127.0.0.1, and
+  prints the page's address. The port: --port N, else the variable
+  AGENT_KIT_CENTRE_PORT, else 8766.
+  To keep it up from the machine's start, with no terminal: kit setup
+  --centre installs it as a service of the user, and kit update starts
+  it anew; kit setup --no-centre takes it off.
+  mcp-key  the keys of the centre's MCP server (docs/mcp.md)
 """,
     "mcp": """\
 kit mcp list [PROJECT [--agent NAME]]
@@ -292,6 +314,17 @@ def update(io, args):
     return 1
 
 
+def centre(io, args):
+    """the control centre's own program in place of the kit, on the machine's Tailscale address unless --bind says
+    another; its mcp-key commands pass as they are (centre-run, decision 1)"""
+    words = list(args) if args[:1] == ["mcp-key"] or "--bind" in args else ["--bind", "tailscale"] + list(args)
+    try:
+        io.exec([sys.executable, "-I", os.path.join(io.kit, "centre", "centre.py")] + words, io.environ)
+    except OSError as e:
+        io.err.write("kit centre: %s\n" % why(e))
+    return 1
+
+
 def dashboard(io, args):
     """the dashboard's own program in place of the kit: the core runs it and imports nothing of it"""
     try:
@@ -304,7 +337,7 @@ def dashboard(io, args):
 
 # run, setup-files and setup-log are for tmux and install/setup.sh, not in the usage
 COMMANDS = {"start": start.start, "list": tmux.list_sessions, "attach": tmux.attach, "kill": tmux.kill, "run": run.run,
-            "restart": start.restart, "chat": chat.chat, "say": chat.say, "autostart": autostart.autostart, "mcp": mcp.mcp, "setup": setup, "update": update, "dashboard": dashboard, "task": tasks.task, "setup-files": machine.setup_files,
+            "restart": start.restart, "chat": chat.chat, "say": chat.say, "autostart": autostart.autostart, "mcp": mcp.mcp, "setup": setup, "update": update, "dashboard": dashboard, "centre": centre, "task": tasks.task, "setup-files": machine.setup_files,
             "setup-log": machine.setup_log}
 PARKED = {"killall": "kit killall is parked; stop each session: kit kill ID",
           "new": "kit new is now kit start: kit start PROJECT [KEYS]"}

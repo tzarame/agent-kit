@@ -511,6 +511,43 @@ def _again(keys, sid):
     return out + ["--compact"] + v
 
 
+def own(io, folder, agent, sid=None):
+    """the conversation a start of the agent in the folder goes on with: the ID of the one written last among those
+    the kit knows as this agent's (an ended session's record, or the file of a session that is not running), which
+    no running session is in; else True, the folder's last one by --continue, when the kit knows nothing of that one
+    (begun before the records, or outside the kit); else False, a new one: the folder's last conversation is another
+    agent's, or a running session is in it. Two agents of one folder each keep their own (the owner's word,
+    2026-12-09: a project set to dev went on in the designer's conversation and worked as the designer)."""
+    whose, taken = {}, set()
+    for r in past.records(io):
+        if r["folder"] == folder:
+            whose.setdefault(r["conversation"], r["agent"])
+    try:
+        names = sorted(os.listdir(io.sessions))
+    except OSError:
+        names = []
+    live = None
+    for n in names:
+        other = n[:-len(".json")]
+        if not n.endswith(".json") or other == sid:
+            continue
+        doc = past.config_of(io, other)
+        cid = past.current(io, other) if doc and doc["folder"] == folder else None
+        if cid is None:
+            continue
+        whose[cid] = past.agent_of(doc)
+        if live is None:   # tmux is asked only when a session's file names a conversation of this folder
+            found = tmux.running(io)
+            live = False if found is None else {s for s, _ in found}
+        if live is False or other in live:   # tmux could not be read: each such session is taken for running
+            taken.add(cid)
+    chats = io.chats_by_age(folder)
+    for cid in chats:
+        if cid in whose and whose[cid] == agent and cid not in taken:
+            return cid
+    return bool(chats) and chats[0] not in whose
+
+
 def start(io, args, detached=False, task=None, made=None, again=None, ready=None, resume=None, back=None):
     """kit start; detached: the session is started and not opened, for kit autostart; task: (the first message, the
     task's PROJECT/ID) of a session started for a task, by kit task give, and then, to go on with a conversation
@@ -544,7 +581,8 @@ def start(io, args, detached=False, task=None, made=None, again=None, ready=None
             raise plan.PlanError("kit task give: the engine %s of the agent takes no task yet; give it by hand"
                                  % engine)
         sid = again or back or _new_id(io, dry)
-        goes_on = False if fresh else resume and resume(folder) or io.talked(folder)
+        goes_on = False if fresh else resume(folder) or io.talked(folder) if resume \
+            else own(io, folder, plan.fields_of(fields, layer)["agent"], sid)
         doc = engines.make(name, planned, fields, sid, found, layer, given, machine, goes_on, texts,
                            io.mcp_file(sid), io.engines, kit["session"])
         if task:

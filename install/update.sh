@@ -49,7 +49,9 @@ installed() {
 if installed; then SET=(--no-start); else SET=(--prepare); fi
 # the set-up asks nothing and waits for no person (AGENT_KIT_NO_ASK), in a session of its own with no input
 S=(); ! command -v setsid >/dev/null || S=(setsid -w)
-AGENT_KIT_UPDATED=1 AGENT_KIT_NO_ASK=1 "${S[@]+"${S[@]}"}" bash "$KIT/install/setup.sh" "${SET[@]}" < /dev/null; RC=$?
+# the control centre's unit is started anew by the set-up (the change centre-run), unless --no-restart
+NR=(); [ "$RESTART" = 1 ] || NR=(AGENT_KIT_NO_RESTART=1)
+env AGENT_KIT_UPDATED=1 AGENT_KIT_NO_ASK=1 "${NR[@]+"${NR[@]}"}" "${S[@]+"${S[@]}"}" bash "$KIT/install/setup.sh" "${SET[@]}" < /dev/null; RC=$?
 if [ "$RC" != 0 ]; then
   echo "kit update: the running sessions keep the old code: the set-up is to be mended first; then kit restart --all"
   echo "kit update: moved from $WAS to $(at), but the set-up left work not done (exit $RC)"; exit 3; fi

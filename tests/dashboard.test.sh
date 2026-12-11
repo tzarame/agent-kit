@@ -161,6 +161,8 @@ check "key: printed, the same key again" $?
 # 16. --bind tailscale: the machine's Tailscale address, 127.0.0.1 and a word when there is none or it is no address
 bound() {   # bound WHAT-TAILSCALE-PRINTS RC -> the server's first lines
   printf '#!/bin/sh\necho "%s"\nexit %s\n' "$1" "$2" > "$T/ts/tailscale"; chmod +x "$T/ts/tailscale"
+  : > "$T/bound"   # not the run before's lines: the wait below would end at once, and the kill would reach the child
+                   # before it is python, with this script's own trap, which removes $T
   PATH="$T/ts:$PATH" python3 -I "$REPO/dashboard/dash.py" --port "$P2" --bind tailscale > "$T/bound" 2>&1 &
   local p=$!
   for _ in $(seq 50); do grep -q '^dashboard on' "$T/bound" && break; sleep 0.1; done

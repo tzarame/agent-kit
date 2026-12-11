@@ -36,6 +36,7 @@ NOT_YET = {
 # a command that is no action of a person at the screen, and why
 NOT_AN_ACTION = {
     "dashboard": "it runs the panel of one machine",
+    "centre": "it runs the centre itself",
     "run": "tmux runs it inside a session",
     "setup-files": "the set-up runs it",
     "setup-log": "the set-up runs it",

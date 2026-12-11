@@ -232,6 +232,67 @@ class TheSetUp(unittest.TestCase):
             self.assertIs(json.load(f)["user"]["centre"], True)
         self.assertIn("--centre", self.run_("--help").stdout)
 
+    def test_the_centre_s_unit_is_started_stopped_and_left_by_the_set_up(self):
+        """centre-run, decisions 4 to 6: the set-up reads the units anew and starts the centre's; with
+        AGENT_KIT_NO_RESTART a running one is left; --no-centre stops it before its file goes"""
+        fake(self.bin, "systemctl", 'echo "systemctl $*" >> "$FAKE_LOG"\n'
+                                    'case "$*" in *is-active*) exit "${FAKE_ACTIVE:-0}" ;; *disable*) exit "${FAKE_STOP:-0}" ;; esac\n')
+        os.remove(os.path.join(self.bin, "sleep"))   # the link to the system's: the set-up's wait is not the test's
+        fake(self.bin, "sleep", "exit 0\n")
+        unit = os.path.join(self.home, ".local", "share", "systemd", "user", "kit-centre.service")
+
+        def systemd():
+            got = [c[len("systemctl --user "):] for c in self.calls() if c.startswith("systemctl") and "show-env" not in c]
+            os.remove(self.log_file)
+            return got
+        r = self.run_("--centre", "--dry-run", env=self.signed_in())
+        self.assertEqual((r.returncode, systemd()), (0, []), r.stdout + r.stderr)
+        r = self.run_("--centre", "--no-start", "--no-update", env=self.signed_in())
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(systemd(), ["daemon-reload", "restart kit-centre.service", "is-active --quiet kit-centre.service"])
+        self.assertIn("the control centre: its address: journalctl --user -u kit-centre", r.stdout)
+        # a later set-up with no key: a centre by its field, started anew
+        r = self.run_("--no-start", "--no-update", env=self.signed_in())
+        self.assertEqual(systemd(), ["daemon-reload", "restart kit-centre.service", "is-active --quiet kit-centre.service"], r.stdout + r.stderr)
+        # kit update --no-restart: a running one is left, a stopped one is started
+        e = dict(self.signed_in(), AGENT_KIT_NO_RESTART="1", FAKE_ACTIVE="0")
+        r = self.run_("--no-start", "--no-update", env=e)
+        self.assertEqual(systemd(), ["daemon-reload", "is-active --quiet kit-centre.service"], r.stdout + r.stderr)
+        self.assertIn("keeps the old code", r.stdout)
+        # one that is not running is started, and one that does not stay up is said
+        r = self.run_("--no-start", "--no-update", env=dict(e, FAKE_ACTIVE="3"))
+        self.assertEqual(systemd()[-2], "restart kit-centre.service", r.stdout + r.stderr)
+        self.assertIn("kit-centre.service is not up", r.stdout)
+        r = self.run_("--no-centre", "--dry-run", env=self.signed_in())
+        self.assertEqual(systemd(), [], r.stdout + r.stderr)
+        self.assertIn("not taken off (--dry-run)", r.stdout)
+        self.assertNotIn("not started", r.stdout)
+        self.assertTrue(os.path.exists(unit))
+        r = self.run_("--no-centre", "--no-start", "--no-update", env=self.signed_in())
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(systemd(), ["disable --now kit-centre.service", "daemon-reload"])
+        self.assertFalse(os.path.lexists(unit))
+        self.assertIn("taken off", r.stdout)
+        r = self.run_("--no-start", "--no-update", env=self.signed_in())
+        self.assertEqual(systemd(), [], r.stdout + r.stderr)
+        # a stop that failed: said, and the centre is not called taken off
+        self.run_("--centre", "--no-start", "--no-update", env=self.signed_in())
+        r = self.run_("--no-centre", "--no-start", "--no-update", env=dict(self.signed_in(), FAKE_STOP="1"))
+        self.assertIn("did not stop: systemctl --user stop kit-centre", r.stdout)
+        self.assertIn("may still run", r.stdout)
+        self.assertNotIn("taken off", r.stdout)
+        self.assertEqual(self.run_("--centre", "--no-centre").returncode, 2)
+        self.assertIn("--no-centre", self.run_("--help").stdout)
+
+    def test_a_centre_with_no_systemd_of_the_user_is_set_and_not_started(self):
+        r = self.run_("--centre", "--no-start", "--no-update", env=self.signed_in())
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("run it by hand: kit centre", r.stdout)
+        r = self.run_("--no-centre", "--no-start", "--no-update", env=self.signed_in())
+        self.assertIn("if the control centre runs, stop it", r.stdout)
+        self.assertIn("may still run", r.stdout)
+        self.assertNotIn("taken off", r.stdout)
+
     def test_the_key_of_a_new_conversation_goes_to_kit_start(self):
         self.project()
         r = self.run_("demo", "--new", "--dry-run", env=self.signed_in())
@@ -579,6 +640,19 @@ class TheUpdate(unittest.TestCase):
         self.assertNotIn("an update.sh of before", lines)
         self.assertIn("release 1.1.0 1 --prepare", lines)
         self.assertEqual(lines[-1], "kit update: moved from v1.0.0 to v1.2.0")
+
+    def test_the_set_up_of_an_update_hears_of_no_restart(self):
+        """centre-run, decision 5: with --no-restart the set-up leaves a running control centre; without it, not"""
+        self.git("checkout", "-q", "--detach", "v1.1.0")
+        with open(os.path.join(self.repo, "install", "setup.sh"), "w", encoding="utf-8") as f:
+            f.write('echo "no restart: ${AGENT_KIT_NO_RESTART:-unset}"\n')
+        self.git("commit", "-q", "-am", "v1.2.0")
+        self.git("tag", "v1.2.0")
+        for keys, said in ((("--no-restart",), "no restart: 1"), ((), "no restart: unset")):
+            self.git("checkout", "-q", "--detach", "v1.0.0")
+            r = self.kit_update(self.repo, *keys)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertIn(said, r.stdout.splitlines())
 
     def test_kit_update_with_no_restart(self):
         r = self.kit_update(self.repo, "--no-restart")

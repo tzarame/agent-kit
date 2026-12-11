@@ -217,7 +217,21 @@ else { echo "setup.sh: the set-up cannot go on without Claude Code" >&2; exit 1;
 # 5. the kit's files: the command kit, the PATH line of ~/.bashrc, the first config, the marks of Claude Code's first
 # run and the user's fields in Claude Code's settings (kit/machine.py); each change goes to kit.log
 say "The kit's files"
+# the control centre's unit (the change centre-run): a unit of the user's systemd, started and stopped here, never by
+# kit setup-files. Over ssh the session bus may not be named: its folder is /run/user/UID when the user's units run
+CUNIT="$HOME/.local/share/systemd/user/kit-centre.service"
+if [ -z "${XDG_RUNTIME_DIR:-}" ] && [ -d "/run/user/$(id -u)" ]; then XDG_RUNTIME_DIR="/run/user/$(id -u)"; export XDG_RUNTIME_DIR; fi
+user_systemd() { command -v systemctl >/dev/null && systemctl --user show-environment >/dev/null 2>&1; }
+CSTOPPED=1   # 0: the centre may still run after its files went
+if [ "$NOCENTRE" = 1 ] && [ -e "$CUNIT" ]; then   # stopped before its file goes
+  if [ "$DRY" = 1 ]; then skip "the control centre's unit not stopped (--dry-run)"
+  elif user_systemd; then
+    if systemctl --user disable --now kit-centre.service >/dev/null 2>&1; then changed "the control centre's unit kit-centre.service stopped"
+    else CSTOPPED=0; no "the control centre's unit did not stop: systemctl --user stop kit-centre"; fi
+  else CSTOPPED=0; info "the user's systemd does not answer here: if the control centre runs, stop it: systemctl --user stop kit-centre"; fi
+fi
 D=(); [ "$DRY" = 0 ] || D=(--dry-run); [ "$PREP" = 0 ] || D+=(--prepare); [ "$CENTRE" = 0 ] || D+=(--centre)
+[ "$NOCENTRE" = 0 ] || D+=(--no-centre)
 out=$(python3 -I "$KIT/kit/__main__.py" setup-files "${D[@]+"${D[@]}"}" 2>&1); rc=$?
 [ -z "$out" ] || printf '%s\n' "$out" | sed 's/^/    /'
 # 3: the files are set, and an edit is left to the owner (a description of the machine's own with a field that is
@@ -230,6 +244,38 @@ fi
 if [ "$rc" != 0 ]; then no "the kit's files: kit setup-files failed (exit $rc)"
 elif [ "$PREP" = 1 ]; then ok "the kit's files (no command kit: not installed)"
 elif true; then ok "the command kit: $HOME/.local/bin/kit"; else no "the kit's files: kit setup-files failed (exit $rc)"; fi
+
+# the control centre, when this machine is one: its unit read anew and started anew, so that the page runs this
+# copy's code (after an update too); with AGENT_KIT_NO_RESTART (kit update --no-restart) a running one is left, and
+# one that is not running is started
+centre_up() {   # the unit still runs some seconds after its start: a centre that cannot start is started anew by
+  # systemd every 5 seconds and is not active between. No request to the page: it answers its own machine or not
+  # by its access rules, and at a machine's start it may still wait for the Tailscale address
+  local a
+  sleep 3; systemctl --user is-active --quiet kit-centre.service || return 1
+  a=$(tailscale ip -4 2>/dev/null | head -n 1) || true
+  CENTRE_AT="its address: journalctl --user -u kit-centre -n 5"; [ -z "$a" ] || CENTRE_AT="http://$a:8766/"
+}
+if [ "$PREP" = 1 ] || [ "$rc" != 0 ] || [ ! -e "$CUNIT" ]; then
+  if [ "$NOCENTRE" = 1 ] && [ "$DRY" = 0 ] && [ "$rc" = 0 ]; then
+    ! user_systemd || systemctl --user daemon-reload >/dev/null 2>&1 || true
+    if [ "$CSTOPPED" = 1 ]; then ok "the control centre: taken off; its hosts and keys are kept"
+    else info "the control centre: its unit is removed, and it may still run until it is stopped; its hosts and keys are kept"; fi
+  fi
+elif [ "$NOCENTRE" = 1 ]; then skip "the control centre not taken off (--dry-run)"
+elif [ "$DRY" = 1 ]; then skip "the control centre's unit not started (--dry-run)"
+elif ! user_systemd; then
+  info "the control centre: its unit is written, and the user's systemd does not answer here, so it is not started; run it by hand: kit centre"
+else
+  systemctl --user daemon-reload >/dev/null 2>&1 || true
+  if [ -n "${AGENT_KIT_NO_RESTART:-}" ] && systemctl --user is-active --quiet kit-centre.service; then
+    info "the control centre keeps the old code (--no-restart): systemctl --user restart kit-centre"
+  else
+    systemctl --user restart kit-centre.service >/dev/null 2>&1 || true
+    if centre_up; then ok "the control centre: $CENTRE_AT (the unit kit-centre.service)"; changed "the control centre's unit kit-centre.service started"
+    else no "the control centre's unit kit-centre.service is not up; its lines: journalctl --user -u kit-centre -n 20"; fi
+  fi
+fi
 
 # the plugins and the marketplace agent-kit that the old kit installed in Claude Code (the kit gives its plugins by
 # --plugin-dir now): named, and removed only with --remove-old-plugins, by Claude Code's own commands
