@@ -1,0 +1,4 @@
+== stdout ==
+== stderr ==
+<HOME>/.config/agent-kit/config.json: the file is not a JSON object
+exit: 2

@@ -1,0 +1,4 @@
+== stdout ==
+== stderr ==
+engine: codex: not built yet; the engines there are: claude, and opencode as a trial
+exit: 2

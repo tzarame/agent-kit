@@ -125,7 +125,7 @@ usage: setup.sh [PROJECT | owner/name] [KEYS]   set the machine up, then start a
   --opus --sonnet --haiku --fable          the session's model, for this session only
   --low --medium --high --xhigh --max      the session's effort, for this session only
   --compact N|default                      the size the session compacts at, like 200k or 200000; 100k at least
-  --agent NAME                             the session's agent (its role): dev, dev-eco, dev-haiku, design, qa, spec, toolsmith,
+  --agent NAME                             the session's agent (its role): dev, dev-haiku, design, qa, spec, toolsmith,
                                            trader, tutor
   --plugin NAME                            one more plugin for this session
   --new                                    begin a new conversation, not the last one of the folder

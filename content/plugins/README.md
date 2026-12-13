@@ -64,6 +64,7 @@ What every session has.
 | `SessionStart` | `scripts/session-rules.sh` | Nothing in a session of the kit (`AGENT_KIT_PROMPT`), nor in a session started as an agent of `built-agents.json` (Claude Code names it in the hook's input, `agent_type`): such a session has the rules in its prompt. Else gives the session `system-prompt.md`, `agent.md` and its agent's text; again after a compaction and a resume. An input or a list it cannot read gives the rules. |
 | `SubagentStart` | `scripts/subagent-rules.sh` | Gives each subagent `system-prompt.md` and `subagent.md`. |
 | `PreToolUse` (Bash) | `scripts/owner-approve.sh` | Denies `owner-run approve` to all but the reviewer `owner-review`, so the agent that wrote a script cannot approve it. |
+| `PreToolUse` (Agent) | `scripts/subagent-model.sh` | Denies a subagent call that names a model other than `haiku` or `sonnet`; a call with no model passes. |
 | `Stop` | `scripts/owner-stop.sh` | Stops a final message that gives the owner an `ssh` line to this machine the gate did not print. |
 
 ## dev

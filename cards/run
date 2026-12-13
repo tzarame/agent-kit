@@ -1,0 +1,282 @@
+#!/usr/bin/env python3
+"""cards/run - one worker's try for one card (work-cards, W14), until the kit's own stream runner is there.
+
+    cards/run N [--review] [--print]
+
+N is the card's issue. The worker is one print-mode run of Claude Code, made by the kit's own plan
+(`kit start --agent ROLE --MODEL --dry-run` in an empty home: its argv, its environment), in a worktree of the card's
+own: the branch `card/N-WORDS` from the branch the card lands in (`group/NAME`, else `main`). Its first message is
+the card, the card's comments and `docs/cards.md`.
+
+The card is an issue of the repository this file is in, and the worktree is one of this checkout. The role is the
+card's label `worker:worker-NAME`, else `worker-dev`; `cutter` for a card `card:cut`; with --review,
+`worker-review` on Haiku, in the same worktree, whatever the card's model (a cut is reviewed by a model above, not
+here). The model is the label `model:NAME`. A second try goes on in the first one's worktree and is told so.
+--print shows the plan and the first message and starts nothing.
+
+It writes the try's files (prompt.txt, stream.jsonl, err.txt, count.json) under
+~/.local/share/agent-kit/cards/N/try-K or review-K, prints the count as one line of JSON, and ends with the
+worker's exit code. It writes nothing on GitHub: the worker does."""
+import json, os, re, subprocess, sys, tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+HOME = os.path.expanduser("~")
+TREES = os.environ.get("AGENT_KIT_CARDS_TREES") or os.path.join(HOME, "agent-kit-cards")
+RUNS = os.environ.get("AGENT_KIT_CARDS_RUNS") or os.path.join(HOME, ".local", "share", "agent-kit", "cards")
+MODELS = ("haiku", "sonnet", "opus")
+NAME = re.compile(r"[a-z0-9][a-z0-9-]*")
+
+
+class Stop(Exception):
+    """the run cannot start; the message says why"""
+
+
+def sh(argv, cwd=None, check=True):
+    p = subprocess.run(argv, cwd=cwd, text=True, capture_output=True)
+    if check and p.returncode:
+        raise Stop("%s: %s" % (" ".join(argv[:4]), (p.stderr or p.stdout).strip()[:400]))
+    return p
+
+
+def part(body, name):
+    """the text of the card's part '## NAME', without the template's comments"""
+    body = body.replace("\r\n", "\n")            # a body edited on GitHub's page has the lines of Windows
+    m = re.search(r"^## %s[ \t]*\n(.*?)(?=^## |\Z)" % re.escape(name), body, re.M | re.S)
+    return re.sub(r"<!--.*?-->", "", m.group(1), flags=re.S).strip() if m else ""
+
+
+def lands_in(body):
+    """the branch the card's work goes into: group/NAME of its 'Lands in'; main for "its own pull request" and
+    for a card with no such part (one cut before the groups); anything else is not guessed"""
+    text = part(body, "Lands in")
+    m = re.fullmatch(r"`?(group/[a-z0-9][a-z0-9-]*)`?\.?", text)
+    if m:
+        return m.group(1)
+    if text == "" or re.fullmatch(r"its own pull request\.?", text, re.I):
+        return "main"
+    raise Stop("the card's 'Lands in' is neither `group/NAME` nor \"its own pull request\": %s" % text[:80])
+
+
+def words(title):
+    """the title as a branch's words: without its [mark], lower case, five words at most"""
+    t = re.sub(r"^\s*\[[^\]]*\]\s*", "", title).lower()
+    return "-".join(re.findall(r"[a-z0-9]+", t)[:5]) or "card"
+
+
+def choose(labels, review):
+    """(role, model) of the run, by the card's labels"""
+    if review:
+        if "card:cut" in labels:
+            raise Stop("a cut is reviewed by a model above its own, not by the first review")
+        return "worker-review", "haiku"
+    model = [l[6:] for l in labels if l.startswith("model:")]
+    if len(model) != 1 or model[0] not in MODELS:
+        raise Stop("the card needs one label model:haiku, model:sonnet or model:opus")
+    if "card:cut" in labels:
+        return "cutter", model[0]
+    role = [l[7:] for l in labels if l.startswith("worker:")]
+    # only a role of the workers' family: a label is not to start the system agent or a machine's own
+    if len(role) > 1 or (role and not (NAME.fullmatch(role[0]) and role[0].startswith("worker-"))):
+        raise Stop("the card has more than one label worker:NAME, or one that is not worker:worker-NAME")
+    return (role[0] if role else "worker-dev"), model[0]
+
+
+def the_page(shown, own=None):
+    """the worker's page: the base branch's one, and this checkout's own where the base was made before the page"""
+    if shown.returncode == 0:
+        return shown.stdout
+    own = own or os.path.join(ROOT, "docs", "cards.md")
+    if os.path.isfile(own):
+        with open(own, encoding="utf-8") as f:
+            return f.read()
+    return "(this project has no docs/cards.md yet)"
+
+
+def message(repo, n, card, branch, base, page, role, left=""):
+    """the worker's first message: where it is, the page, the card and its comments. left: what `git status` shows
+    in a worktree an earlier try left"""
+    lines = ["The card is issue #%d of the repository %s." % (n, repo),
+             "You are in a git worktree of it, on the branch %s, made from %s." % (branch, base)]
+    if role == "worker-review":
+        lines.append("You review the work on this branch: `git diff origin/%s...HEAD`." % base)
+        lines.append("The page below is what the worker that did the card was given: its rules are that worker's, "
+                     "and you check the work against them. You follow your own role: you change no file, push "
+                     "nothing, and write the review's comment.")
+    elif left is not None and role != "cutter" and left != "":
+        lines.append("An earlier try worked here before you. Its commits are in `git log origin/%s..HEAD`, and "
+                     "`git status --short` shows what it left uncommitted:\n%s\nRead the card's comments for "
+                     "what it did, and go on from there or undo it." % (base, left))
+    out = "\n".join(lines) + "\n"
+    if role != "cutter":                             # a cutter works by the skill cards, not by the worker's page
+        out += "\n===== docs/cards.md =====\n" + page.strip() + "\n"
+    out += "\n===== THE CARD #%d: %s =====\n" % (n, card["title"]) + "Labels: " + ", ".join(card["labels"]) \
+        + "\n\n" + card["body"].strip() + "\n"
+    for i, c in enumerate(card["comments"], 1):
+        out += "\n===== COMMENT %d (%s) =====\n%s\n" % (i, c["at"], c["body"].strip())
+    return out
+
+
+def count(stream):
+    """the try's numbers, from the lines of the stream"""
+    c = {"compactions": 0, "peak_context": 0}
+    with open(stream, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(d, dict):
+                continue
+            if d.get("type") == "system" and d.get("subtype") == "compact_boundary":
+                c["compactions"] += 1
+            if d.get("type") == "assistant":
+                u = (d.get("message") or {}).get("usage") or {}
+                size = sum(u.get(k) or 0 for k in ("input_tokens", "cache_read_input_tokens",
+                                                   "cache_creation_input_tokens"))
+                c["peak_context"] = max(c["peak_context"], size)
+            if d.get("type") == "result":
+                u = d.get("usage") or {}
+                c.update(turns=d.get("num_turns"), seconds=round((d.get("duration_ms") or 0) / 1000),
+                         cost_usd=d.get("total_cost_usd"), is_error=d.get("is_error"),
+                         session=d.get("session_id"), output_tokens=u.get("output_tokens"),
+                         # the sum over every turn of the run, cache reads too: what was paid for, not the
+                         # size of the context (that is peak_context)
+                         input_tokens_all_turns=sum(u.get(k) or 0 for k in (
+                             "input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")))
+    return c
+
+
+def clean(environ):
+    """the caller's environment without what belongs to its own session of Claude Code and of the kit; what is
+    the machine's (AGENT_KIT_MACHINE for the line From:, AGENT_KIT_ROOT) stays"""
+    own = ("TMUX", "TMUX_PANE", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SSE_PORT",
+           "CLAUDE_CODE_SESSION_ID", "AGENT_KIT_SESSION", "AGENT_KIT_TASK", "AGENT_KIT_ROLE", "AGENT_KIT_PROMPT",
+           "AGENT_KIT_PLUGIN_PROMPTS", "AGENT_KIT_ANALYST", "AGENT_KIT_DESIGN_DIR")
+    return {k: v for k, v in environ.items() if k not in own}
+
+
+def the_plan(n, role, model):
+    """the argv and the environment of the run, as a start in an empty home makes them: the kit's defaults and the
+    role, no machine's config and no project's, so that a worker's command is the same on every machine (what
+    Claude Code itself reads of the user's home, its sign-in and settings, is the machine's)"""
+    with tempfile.TemporaryDirectory() as empty:
+        os.mkdir(os.path.join(empty, "card-%d" % n))
+        env = {k: v for k, v in clean(os.environ).items() if not k.startswith(("XDG_", "AGENT_KIT_"))}
+        env["HOME"] = empty
+        p = subprocess.run([sys.executable, "-I", os.path.join(ROOT, "kit", "__main__.py"), "start", "card-%d" % n,
+                            "--agent", role, "--" + model, "--dry-run"], text=True, capture_output=True, env=env)
+    if p.returncode:
+        raise Stop("the plan of the role %s: %s" % (role, p.stderr.strip()[-400:]))
+    try:
+        plan = json.loads(p.stdout)
+        argv, env, unset = list(plan["argv"]), dict(plan["env"]), list(plan["unset"])
+    except (ValueError, KeyError, TypeError):
+        raise Stop("the plan of the role %s is not the JSON a dry run prints" % role)
+    # agent.md of the plugin agent-kit is written for a session a person talks to (the reply's language and length,
+    # the subagents): a worker has no person and no subagent, so the text the start adds is left out
+    if "--append-system-prompt" in argv:
+        at = argv.index("--append-system-prompt")
+        argv = argv[:at] + argv[at + 2:]
+    return argv + ["--print", "--output-format", "stream-json", "--verbose"], env, unset
+
+
+def main(args):
+    known = ("--review", "--print")
+    rest = [a for a in args if a not in known]
+    if len(rest) != 1 or not re.fullmatch(r"[0-9]{1,9}", rest[0]):
+        raise Stop(__doc__.split("\n\n")[1].strip())
+    review, show, n = "--review" in args, "--print" in args, int(rest[0])
+    repo = sh(["gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"], cwd=ROOT).stdout.strip()
+    try:
+        raw = json.loads(sh(["gh", "issue", "view", str(n), "-R", repo, "--json",
+                             "title,body,labels,comments,state"]).stdout)
+    except ValueError:
+        raise Stop("gh gave no JSON for the issue #%d" % n)
+    if raw["state"] != "OPEN":
+        raise Stop("the card #%d is closed" % n)
+    card = {"title": raw["title"], "body": (raw["body"] or "").replace("\r\n", "\n"),
+            "labels": sorted(l["name"] for l in raw["labels"]),
+            "comments": [{"at": c.get("createdAt", ""), "body": (c.get("body") or "").replace("\r\n", "\n")}
+                         for c in raw["comments"]]}
+    if not any(l.startswith("card:") for l in card["labels"]):
+        raise Stop("issue #%d is not a card: it has no label card:..." % n)
+    role, model = choose(card["labels"], review)
+    base = lands_in(card["body"])
+    branch = "card/%d-%s" % (n, words(card["title"]))
+    tree = os.path.join(TREES, str(n))
+
+    sh(["git", "fetch", "-q", "origin"], cwd=ROOT)
+    if sh(["git", "rev-parse", "-q", "--verify", "origin/" + base], cwd=ROOT, check=False).returncode:
+        raise Stop("the branch %s the card lands in is not on origin: make and push it first" % base)
+    left = None                                      # None: no earlier try's worktree
+    if os.path.isdir(tree):
+        branch = sh(["git", "branch", "--show-current"], cwd=tree).stdout.strip()   # a second try, or the review
+        if not branch.startswith("card/%d-" % n):
+            raise Stop("%s is on the branch %s, not the card's" % (tree, branch))
+        left = sh(["git", "status", "--short"], cwd=tree).stdout.rstrip().splitlines()
+        left = "\n".join(left[:40] + (["... and %d more" % (len(left) - 40)] if len(left) > 40 else [])) \
+            or "(nothing uncommitted)"
+    elif review:
+        raise Stop("no worktree %s: there is no work to review" % tree)
+    else:
+        # the card's branch of an earlier try whose worktree is gone: here, or only on origin
+        there = [b.strip().lstrip("*+ ").replace("remotes/origin/", "") for b in sh(
+            ["git", "branch", "-a", "--list", "card/%d-*" % n, "origin/card/%d-*" % n], cwd=ROOT).stdout.splitlines()]
+        there = sorted(set(b for b in there if b))
+        if len(there) > 1:
+            raise Stop("the card has more than one branch: %s" % ", ".join(there))
+        if there:
+            branch, left = there[0], "(nothing uncommitted)"
+            both = [sh(["git", "rev-parse", "-q", "--verify", r + branch], cwd=ROOT, check=False).stdout.strip()
+                    for r in ("refs/heads/", "refs/remotes/origin/")]
+            if both[0] and both[1] and both[0] != both[1]:
+                raise Stop("the branch %s here and on origin differ: bring this checkout's one to origin's, or "
+                           "push it, before the next try" % branch)
+    page = the_page(sh(["git", "show", "origin/%s:docs/cards.md" % base], cwd=ROOT, check=False))
+    text = message(repo, n, card, branch, base, page, role, left or "")
+    argv, plan_env, unset = the_plan(n, role, model)
+    if show:
+        shown = [a if len(a) < 200 else a[:80] + "... (%d characters)" % len(a) for a in argv]
+        print(json.dumps({"card": n, "role": role, "model": model, "branch": branch, "base": base, "tree": tree,
+                          "argv": shown, "env": plan_env, "unset": unset}, indent=1))
+        print(text)
+        return 0
+
+    if not os.path.isdir(tree):
+        os.makedirs(TREES, exist_ok=True)
+        if left is None:
+            sh(["git", "worktree", "add", "-q", "-b", branch, tree, "origin/" + base], cwd=ROOT)
+        elif sh(["git", "rev-parse", "-q", "--verify", "refs/heads/" + branch], cwd=ROOT, check=False).returncode:
+            sh(["git", "worktree", "add", "-q", "-b", branch, tree, "origin/" + branch], cwd=ROOT)
+        else:
+            sh(["git", "worktree", "add", "-q", tree, branch], cwd=ROOT)
+    kind = "review" if review else "try"
+    k = 1
+    while os.path.exists(os.path.join(RUNS, str(n), "%s-%d" % (kind, k))):
+        k += 1
+    run = os.path.join(RUNS, str(n), "%s-%d" % (kind, k))
+    os.makedirs(run)
+    with open(os.path.join(run, "prompt.txt"), "w", encoding="utf-8") as f:
+        f.write(text)
+    env = {k_: v for k_, v in clean(os.environ).items() if k_ not in unset}
+    env.update(plan_env)
+    try:
+        with open(os.path.join(run, "prompt.txt"), encoding="utf-8") as i_, \
+                open(os.path.join(run, "stream.jsonl"), "w") as o, open(os.path.join(run, "err.txt"), "w") as e:
+            code = subprocess.run(argv, cwd=tree, env=env, stdin=i_, stdout=o, stderr=e).returncode
+    except OSError as e:
+        raise Stop("%s did not start: %s; the try's folder %s holds no run" % (argv[0], e.strerror, run))
+    c = count(os.path.join(run, "stream.jsonl"))
+    c.update(card=n, kind=kind, number=k, role=role, model=model, branch=branch, base=base, exit=code, files=run)
+    with open(os.path.join(run, "count.json"), "w", encoding="utf-8") as f:
+        json.dump(c, f, indent=1)
+    print(json.dumps(c))
+    return code
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except Stop as e:
+        sys.stderr.write("cards/run: %s\n" % e)
+        sys.exit(2)

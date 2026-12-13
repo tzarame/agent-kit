@@ -5,7 +5,7 @@ import sys
 
 from kit import machine, plan, tasks
 from kit.io import Io, why
-from kit.sessions import autostart, chat, mcp, run, start, tmux
+from kit.sessions import autostart, chat, mcp, run, start, tmux, wrap
 
 KEYS = """\
   --%s        the model
@@ -85,8 +85,10 @@ kit start
                        (N like 200k or 200000, 100k at least: Claude Code
                        takes no less); default: the config's
   --agent NAME         the session as this agent, in place of the project's:
-                       dev, dev-eco, dev-haiku, design, qa, spec, system,
-                       toolsmith, trader, tutor, or one of the machine's own
+                       dev, dev-haiku, design, qa, spec, system,
+                       toolsmith, trader, tutor, the cards' own cutter,
+                       worker-dev, worker-review (cards/run starts them),
+                       or one of the machine's own
   --plugin NAME        one more plugin; the key again for each
   --new                begin a new conversation; the earlier ones stay in
                        /resume
@@ -233,7 +235,8 @@ kit update [--no-restart]
                 control centre until systemctl --user restart kit-centre
   The last line says what happened. Exit code: 0 at the newest; 1 the
   copy was not moved; 2 a wrong key; 3 it moved, and the set-up left
-  work not done (the sessions are not started anew then).
+  work not done (the sessions are not started anew then), or the command
+  kit is of another copy, which is named and left as it is.
 """,
     "dashboard": """\
 kit dashboard [--port N]
@@ -335,10 +338,11 @@ def dashboard(io, args):
     return 1
 
 
-# run, setup-files and setup-log are for tmux and install/setup.sh, not in the usage
+# run, setup-files and setup-log are for tmux and install/setup.sh, and wrap for a program that starts Claude Code
+# itself (Paseo); they are not in the usage
 COMMANDS = {"start": start.start, "list": tmux.list_sessions, "attach": tmux.attach, "kill": tmux.kill, "run": run.run,
             "restart": start.restart, "chat": chat.chat, "say": chat.say, "autostart": autostart.autostart, "mcp": mcp.mcp, "setup": setup, "update": update, "dashboard": dashboard, "centre": centre, "task": tasks.task, "setup-files": machine.setup_files,
-            "setup-log": machine.setup_log}
+            "setup-log": machine.setup_log, "wrap": wrap.wrap}
 PARKED = {"killall": "kit killall is parked; stop each session: kit kill ID",
           "new": "kit new is now kit start: kit start PROJECT [KEYS]"}
 

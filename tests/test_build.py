@@ -75,9 +75,9 @@ class TheBuild(unittest.TestCase):
             self.assertEqual(head.count("\n"), 5, role)
 
     def test_which_descriptions_are_built(self):
-        """a description whose own file names a system_prompt and that has a plugin of its name; trader and dev-eco
+        """a description whose own file names a system_prompt and that has a plugin of its name; trader and dev-haiku
         are dev with other fields; a new one is built with no change of the build"""
-        for name in ("trader", "dev-eco", "dev-haiku"):
+        for name in ("trader", "dev-haiku"):
             self.assertFalse(os.path.exists(os.path.join(CONTENT, "plugins", name)), name)
         copy = self.make_copy()
         write(os.path.join(copy, "agents", "notes.json"),
@@ -99,9 +99,9 @@ class TheBuild(unittest.TestCase):
                                          "never start it as a subagent.\n---\n\n"))   # no tool kept: no line
         self.assertIn("You keep notes.", notes)
         self.assertEqual(self.run_build("--content", copy, "--check"), (0, "", ""))
-        for name in ("trader", "dev-eco", "dev-haiku"):
+        for name in ("trader", "dev-haiku"):
             self.assertFalse(os.path.exists(os.path.join(copy, "plugins", name)), name)
-        self.assertNotIn("dev-eco", read(copy, "plugins", "agent-kit", "built-agents.json"))
+        self.assertNotIn("dev-haiku", read(copy, "plugins", "agent-kit", "built-agents.json"))
 
     def test_the_common_rules_changed_and_not_built(self):
         copy = self.make_copy()

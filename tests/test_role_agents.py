@@ -222,7 +222,9 @@ class TheStartByTheAgent(Roles):
         self.assertEqual(self.deny(doc), ["Agent(notes:notes)"])    # the agent it is started as, not built
 
     def test_a_description_built_over_a_role_with_other_tools(self):
-        doc = self.dry("--agent", "dev-eco", config=on("dev"))
+        self.own_agent("lean", {"agent": "dev", "tools": ["Bash", "Read", "Edit", "Write", "Skill", "Agent",
+                                                          "ToolSearch", "SubscribePR"]})
+        doc = self.dry("--agent", "lean", config=on("dev"))
         self.assertEqual(self.agent(doc), "dev:dev")
         self.assertEqual(plan_flag(doc["argv"], "--tools").split(",")[-2:], ["WebSearch", "WebFetch"])
 

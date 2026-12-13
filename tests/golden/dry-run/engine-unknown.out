@@ -1,0 +1,4 @@
+== stdout ==
+== stderr ==
+<HOME>/.config/agent-kit/config.json: projects.web.engine: "nothing" is not allowed; it must be one of claude, codex, opencode
+exit: 2

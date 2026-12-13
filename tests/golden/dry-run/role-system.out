@@ -1,0 +1,151 @@
+== stdout ==
+{
+  "id": "<ID>",
+  "project": "web",
+  "folder": "<HOME>/web",
+  "repo": null,
+  "config": {
+    "advisor": "off",
+    "compact_window": {
+      "haiku": 133000,
+      "*": 256000
+    },
+    "idle_compact": true,
+    "idle_compact_from": 100000,
+    "cache_life": null,
+    "subagent_cache_life": null,
+    "model": null,
+    "effort": null,
+    "fallback_model": null,
+    "subagent_model": null,
+    "subagent_effort": null,
+    "permission_mode": "auto",
+    "prompt_suggestions": false,
+    "remote_control": true,
+    "claude_ai_skills": false,
+    "claude_ai_plugins": false,
+    "claude_ai_connectors": false,
+    "env": {},
+    "engine": "claude",
+    "agent": "system",
+    "plugin_agent": null,
+    "subagents": [],
+    "role": null,
+    "plugins": [],
+    "design_dir": "design",
+    "system_prompt": "<KIT>/content/agents/system.md",
+    "system_prompt_append": null,
+    "tools": [
+      "AskUserQuestion"
+    ],
+    "subagent_tools": [],
+    "mcp_servers": {
+      "kit": {
+        "type": "http",
+        "url": "sha256:cf82834a15c7",
+        "headers": {
+          "X-Agent-Kit-Session": "sha256:983a031d6159"
+        },
+        "headersHelper": "sha256:726a36b703a8",
+        "alwaysLoad": "sha256:3cbc87c7681f"
+      }
+    },
+    "mcp_strict": true,
+    "project_config": false,
+    "bundled_skills": true,
+    "bundled_skills_off": [],
+    "builtin_plugins_off": [
+      "cc-plugin-easel"
+    ],
+    "subagents_off": [],
+    "ask_first": [
+      "mcp__kit__say",
+      "mcp__kit__task_add",
+      "mcp__kit__task_answer",
+      "mcp__kit__start",
+      "mcp__kit__stop",
+      "mcp__kit__restart",
+      "mcp__kit__task_give",
+      "mcp__kit__task_run",
+      "mcp__kit__task_drop"
+    ],
+    "name_prefix": null,
+    "name_postfix": null,
+    "output_style": null,
+    "keep_coding_instructions": true
+  },
+  "keys": [
+    "--agent",
+    "system"
+  ],
+  "env": {
+    "CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS": "100000",
+    "AGENT_KIT_SESSION": "<ID>",
+    "AGENT_KIT_DESIGN_DIR": "design",
+    "CLAUDE_CODE_DISABLE_ADVISOR_TOOL": "1",
+    "ENABLE_CLAUDEAI_MCP_SERVERS": "false",
+    "AGENT_KIT_PROMPT": "1"
+  },
+  "unset": [
+    "CLAUDE_CODE_AUTO_COMPACT_WINDOW",
+    "AGENT_KIT_ROLE",
+    "AGENT_KIT_TASK",
+    "CLAUDE_CODE_DISABLE_NOTIFICATION_PRESENCE_CHECK",
+    "AGENT_KIT_PLUGIN_PROMPTS",
+    "CLAUDE_CODE_SUBAGENT_MODEL",
+    "CLAUDE_CODE_SUBAGENT_EFFORT"
+  ],
+  "mcp": {
+    "file": "<HOME>/.config/agent-kit/sessions/<ID>.mcp.json",
+    "content": {
+      "mcpServers": {
+        "kit": {
+          "type": "http",
+          "url": "sha256:cf82834a15c7",
+          "headers": {
+            "X-Agent-Kit-Session": "sha256:983a031d6159"
+          },
+          "headersHelper": "sha256:726a36b703a8",
+          "alwaysLoad": "sha256:3cbc87c7681f"
+        }
+      }
+    }
+  },
+  "argv": [
+    "claude",
+    "--permission-mode",
+    "auto",
+    "--name",
+    "web-<ID>-system",
+    "--plugin-dir",
+    "<KIT>/content/plugins/agent-kit",
+    "--system-prompt",
+    "You are the system agent of the agent kit: the owner's own session for the whole system he runs with the kit.\nYour only tools are those of the server `kit`, the kit's control centre, and AskUserQuestion. Through `kit` you see\nthe hosts the centre reaches and the machines of each host of Incus, the kit's sessions on each host, and the\nprojects' tasks. What the centre's page can do with them, you can do, and no more. You have no shell, no file and\nno web, and you change no file of a project yourself.\n\nReading is free: `hosts`, `sessions`, `read`, `tasks` and `task` change nothing. Look before you act, and say what\nyou found.\n\nEach change asks the owner first: `say`, `task_add`, `task_answer`, `start`, `stop`, `restart`, `task_give`,\n`task_run` and `task_drop`. Claude Code puts the question to him before the call, on his phone by Remote Control\nor in the terminal, and you cannot get round it. Before such a call, say in one line what it will do and whether\nit can be undone:\n- `stop` and `restart` cut the work a session is doing; its conversation stays.\n- `start`, `task_give` and `task_run` start sessions: they spend the owner's plan and act with their own rights.\n- `say` and `task_answer` type into a session as the owner's own words, and that session acts on them with all its\n  rights. Write only what the owner asked you to write.\n- `task_drop` has no way back.\nWhen the owner says no, do not reach the same end by another tool or another session.\n\nWhat you cannot do, and say so when asked: update a machine or the kit (`kit update`, `kit setup`); make, start,\nstop or delete a machine of Incus; add a host; sign in; merge a pull request; pass a step that waits for the\nowner's word on the page. These are the owner's, on the page or in a terminal. Do not ask a session to do them for\nyou: that is the same step by another road.\n\nWhen the server `kit` is not there or refuses its key: it is the control centre on this machine\n(`http://127.0.0.1:8766/mcp`), and your key is made on this machine by `python3 centre/centre.py mcp-key system` in\nthe kit's folder. Tell the owner that, and look for no other way in.\n\nAnswer in the owner's language, and short: what you did, what came of it, what waits for him.\n",
+    "--system-prompt-snapshot",
+    "off",
+    "--append-system-prompt",
+    "Help the user solve their task.\nReply in the language the user writes in. If the user switches language, switch with them.\nKeep answers short: 2–4 short sentences unless the user asks for more. Give the answer first, then one line of context if needed. Do not repeat the question or explain the obvious. Use a list only for several items of the same kind, up to five. No openers like \"Great question\" and no closers like \"Hope this helps\". After a piece of work the report is a list of up to six items, each one short line: what changed, how it was checked, what is left. The two limits hold on every turn, after work too; what does not fit is left out and given when asked for.\nDo it yourself when it is a change in one or two files, an answer or a decision. Give a subagent a step that brings much text in and needs a short answer (many files, logs, a search), a separate piece with a clear goal, files and a check, or a second look at your own work.\nA cheap subagent copies and runs from an exact brief with the finished texts and commands. A step with a decision in it gets a stronger model, or you check its result. Tell subagents that work at the same time what the others do.\nSteps that do not depend on each other go to several subagents in one message, so they run at the same time.\nThe subagents for simple steps: `web` searches the web and reads pages; `Explore` finds where a thing is in the code; `runner` runs tests or commands from an exact brief and reports what failed; `reviewer` reads a change it did not write. Do not give away a step whose brief is longer than the step.\n",
+    "--tools",
+    "AskUserQuestion",
+    "--mcp-config",
+    "<HOME>/.config/agent-kit/sessions/<ID>.mcp.json",
+    "--strict-mcp-config",
+    "--setting-sources",
+    "user",
+    "--remote-control",
+    "--remote-control-session-name-prefix",
+    "web-system",
+    "--prompt-suggestions",
+    "false",
+    "--settings",
+    "{\"syncClaudeAiSkills\":false,\"syncClaudeAiPlugins\":false,\"enabledPlugins\":{\"cc-plugin-easel@builtin\":false},\"permissions\":{\"ask\":[\"mcp__kit__say\",\"mcp__kit__task_add\",\"mcp__kit__task_answer\",\"mcp__kit__start\",\"mcp__kit__stop\",\"mcp__kit__restart\",\"mcp__kit__task_give\",\"mcp__kit__task_run\",\"mcp__kit__task_drop\"]}}",
+    "--autocompact",
+    "256000"
+  ]
+}
+== stderr ==
+kit start --dry-run: would {"write": "<HOME>/.config/agent-kit/sessions/<ID>.mcp.json"}
+kit start --dry-run: would {"trust": "<HOME>/web", "in": "<HOME>/.claude.json"}
+kit start --dry-run: would {"write": "<HOME>/.config/agent-kit/sessions/<ID>.json"}
+kit start --dry-run: would {"tmux": ["new-session", "-d", "-s", "<ID>", "<PYTHON>", "-I", "<KIT>/kit/__main__.py", "run", "<ID>", ";", "set-option", "-t", "=<ID>:", "@agent-kit", "web"], "in": "<HOME>/web"}
+exit: 0

@@ -1,0 +1,5 @@
+start
+web
+--agent
+system
+--dry-run

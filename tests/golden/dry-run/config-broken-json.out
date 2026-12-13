@@ -1,0 +1,4 @@
+== stdout ==
+== stderr ==
+<HOME>/.config/agent-kit/config.json: line 2, column 1: Expecting property name enclosed in double quotes
+exit: 2

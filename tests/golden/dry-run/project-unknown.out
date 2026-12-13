@@ -1,0 +1,4 @@
+== stdout ==
+== stderr ==
+kit start: no project other in the config and no folder <HOME>/other; give owner/other to clone it
+exit: 2

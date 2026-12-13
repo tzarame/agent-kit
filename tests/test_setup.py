@@ -602,12 +602,43 @@ class TheUpdate(unittest.TestCase):
         self.assertNotIn("kit restart --all", r.stdout)
 
     def test_kit_update_without_installation_prepares(self):
-        """no command kit, or one of another copy: the set-up of a start without installation"""
-        os.makedirs(os.path.join(self.home, ".local", "bin"))
-        os.symlink(os.path.join(self.home, "other", "bin", "kit"), os.path.join(self.home, ".local", "bin", "kit"))
+        """no command kit: the set-up of a start without installation, and the exit is 0"""
         r = self.kit_update(self.repo)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("release 1.1.0 1 --prepare", r.stdout.splitlines())
+        self.assertEqual(r.stdout.splitlines()[-1], "kit update: moved from v1.0.0 to v1.1.0")
+
+    def test_kit_update_says_a_command_of_another_copy(self):
+        """a command kit of another copy: the set-up of a start without installation, the command left as it is,
+        named in the last lines, and the exit is 3"""
+        os.makedirs(os.path.join(self.home, ".local", "bin"))
+        command = os.path.join(self.home, ".local", "bin", "kit")
+        other = os.path.join(self.home, "other", "bin", "kit")
+        os.symlink(other, command)
+        r = self.kit_update(self.repo)
+        lines = r.stdout.splitlines()
+        self.assertEqual((r.returncode, lines[-1]),
+                         (3, "kit update: moved from v1.0.0 to v1.1.0, but the command kit is of another copy"),
+                         r.stdout + r.stderr)
+        self.assertIn("release 1.1.0 1 --prepare", lines)
+        self.assertIn(other, lines[-2])
+        self.assertIn("install/setup.sh", lines[-2])
+        self.assertEqual(os.readlink(command), other)
+
+    def test_kit_update_says_a_command_that_is_not_the_kit_s(self):
+        """a file kit that no set-up of the kit wrote: named itself, left as it is, and the exit is 3"""
+        os.makedirs(os.path.join(self.home, ".local", "bin"))
+        command = os.path.join(self.home, ".local", "bin", "kit")
+        with open(command, "w", encoding="utf-8") as f:
+            f.write("#!/bin/sh\necho another kit\n")
+        r = self.kit_update(self.repo, "--no-restart")
+        lines = r.stdout.splitlines()
+        self.assertEqual((r.returncode, lines[-1]),
+                         (3, "kit update: moved from v1.0.0 to v1.1.0, but the command kit is of another copy"),
+                         r.stdout + r.stderr)
+        self.assertIn("(%s)" % command, lines[-2])
+        with open(command, encoding="utf-8") as f:
+            self.assertEqual(f.read(), "#!/bin/sh\necho another kit\n")
 
     def test_kit_update_takes_the_command_of_an_older_set_up_for_installed(self):
         """the file a set-up before bin/kit wrote, which runs this copy: installed; one that runs another copy: not"""
@@ -615,15 +646,17 @@ class TheUpdate(unittest.TestCase):
         command = os.path.join(self.home, ".local", "bin", "kit")
         os.symlink(self.repo, self.repo + "-by-a-link")
         main = "/kit/__main__.py"
-        for path, mode in ((self.repo + main, "--no-start"), (self.repo + "-other" + main, "--prepare"),
-                           ("'%s-by-a-link%s'" % (self.repo, main), "--no-start")):     # quoted, by a link
+        for path, mode, code in ((self.repo + main, "--no-start", 0), (self.repo + "-other" + main, "--prepare", 3),
+                                 ("'%s-by-a-link%s'" % (self.repo, main), "--no-start", 0)):    # quoted, by a link
             with open(command, "w", encoding="utf-8") as f:
                 f.write('#!/usr/bin/env bash\n# the command kit of agent-kit, written by its set-up on each run\n'
                         'exec python3 -I %s "$@"\n' % path)
             self.git("checkout", "-q", "--detach", "v1.0.0")
             r = self.kit_update(self.repo, "--no-restart")
-            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertEqual(r.returncode, code, r.stdout + r.stderr)
             self.assertIn("release 1.1.0 1 " + mode, r.stdout.splitlines())
+            if code:
+                self.assertIn(self.repo + "-other" + main, r.stdout.splitlines()[-2])
 
     def test_kit_update_goes_on_itself_when_the_new_copy_has_an_update_sh_of_before(self):
         """a release whose update.sh does not take the run on (one before the re-run, as a release back): the

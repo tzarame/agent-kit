@@ -1,0 +1,20 @@
+{
+  "version": 5,
+  "projects": {
+    "web": {
+      "agent": "dev",
+      "model": "sonnet",
+      "effort": "medium",
+      "compact_window": 160000,
+      "permission_mode": "manual",
+      "plugins": ["qa"],
+      "subagent_model": "sonnet",
+      "env": {"CLAUDE_CODE_FORK_SUBAGENT": "1", "GH_TOKEN": "secret-value", "MAX_THINKING_TOKENS": "8000"},
+      "name_prefix": "pre",
+      "name_postfix": "post",
+      "ask_first": ["Bash(git push *)"],
+      "subagents_off": ["Plan"],
+      "mcp_servers": {"docs": {"type": "http", "url": "https://example.test/mcp"}}
+    }
+  }
+}

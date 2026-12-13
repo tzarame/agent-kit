@@ -1,0 +1,12 @@
+start
+web
+--agent
+dev
+--haiku
+--low
+--compact
+200k
+--plugin
+qa
+--new
+--dry-run

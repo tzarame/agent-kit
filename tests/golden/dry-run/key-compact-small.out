@@ -1,0 +1,4 @@
+== stdout ==
+== stderr ==
+kit start: --compact 50k: a number of tokens from 100000 to 99999999, like 132k or 132000, or default
+exit: 2

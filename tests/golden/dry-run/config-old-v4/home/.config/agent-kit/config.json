@@ -1,0 +1,6 @@
+{
+  "version": 4,
+  "user": {"claude_ai_connectors": false, "centre": false},
+  "session": {"context_window": 150000},
+  "projects": {"web": {}}
+}

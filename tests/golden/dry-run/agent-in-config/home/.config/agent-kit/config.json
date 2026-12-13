@@ -1,0 +1,7 @@
+{
+  "version": 5,
+  "agents": {
+    "mine": {"role": "~/roles/mine.md", "model": "haiku", "plugins": ["qa"], "subagents": ["qa"]}
+  },
+  "projects": {"web": {"agent": "mine"}}
+}

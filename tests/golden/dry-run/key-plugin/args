@@ -1,0 +1,7 @@
+start
+web
+--plugin
+dev
+--plugin
+qa
+--dry-run

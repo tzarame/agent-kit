@@ -1,0 +1,23 @@
+{
+  "role": "worker-review.md",
+  "system_prompt": "worker.md",
+  "model": "haiku",
+  "tools": [
+    "Bash",
+    "Read"
+  ],
+  "builtin_plugins_off": [
+    "cc-plugin-easel"
+  ],
+  "bundled_skills": false,
+  "project_config": false,
+  "remote_control": false,
+  "claude_ai_connectors": false,
+  "claude_ai_plugins": false,
+  "claude_ai_skills": false,
+  "permission_mode": "bypassPermissions",
+  "compact_window": 133000,
+  "idle_compact": false,
+  "prompt_suggestions": false,
+  "mcp_strict": true
+}

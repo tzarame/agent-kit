@@ -137,28 +137,28 @@ class ThePlugins(unittest.TestCase):
                 seen.append(name)
                 self.assertIn("fork", d["subagents_off"], name)
                 self.assertEqual(d["env"].get("CLAUDE_CODE_FORK_SUBAGENT"), "0", name)
+                self.assertEqual(d.get("subagent_model"), "haiku", name)     # a subagent with no model of its own
         self.assertEqual(seen, ["design.json", "dev.json", "qa.json", "spec.json", "toolsmith.json", "tutor.json"])
         # one built over another has both from it, its own fields laid over
         with open(os.path.join(folder, "dev.json")) as f:
             dev = json.load(f)
-        for name in ("dev-eco", "dev-haiku", "trader"):
+        for name in ("dev-haiku", "trader"):
             with open(os.path.join(folder, name + ".json")) as f:
                 got = config.over_agent(dev, json.load(f))
             self.assertIn("fork", got["subagents_off"], name)
             self.assertEqual(got["env"].get("CLAUDE_CODE_FORK_SUBAGENT"), "0", name)
+            self.assertEqual(got.get("subagent_model"), "haiku", name)
 
     def test_the_agents_of_the_kit_s_source(self):
         folder, names = os.path.join(ROOT, "content", "agents"), dict(plugins())
         found = sorted(n[:-5] for n in os.listdir(folder) if n.endswith(".json"))
-        self.assertEqual(found, ["design", "dev", "dev-eco", "dev-haiku", "qa", "spec", "system", "toolsmith", "trader", "tutor"])
-        # the cheap developer: dev on haiku with a small window and the fewest tools (ToolSearch stays: an MCP
-        # server's tools are reached by it); the one agent that names a model
-        with open(os.path.join(folder, "dev-eco.json"), encoding="utf-8") as fh:
-            eco = json.load(fh)
-        self.assertEqual(eco, {"agent": "dev", "model": "haiku", "compact_window": 133000,
-                               "tools": ["Bash", "Read", "Edit", "Write", "Skill", "Agent", "ToolSearch",
-                                         "SubscribePR"]})
-        config.agent_fields(dict(eco), "dev-eco")
+        self.assertEqual(found, ["cutter", "design", "dev", "dev-haiku", "qa", "spec", "system", "toolsmith", "trader", "tutor",
+                                 "worker-dev", "worker-review"])
+        # dev on haiku: the one agent that names a model
+        with open(os.path.join(folder, "dev-haiku.json"), encoding="utf-8") as fh:
+            haiku = json.load(fh)
+        self.assertEqual(haiku, {"agent": "dev", "model": "haiku", "compact_window": 132000})
+        config.agent_fields(dict(haiku), "dev-haiku")
         # the trader: dev with its own role, which holds dev's text and the rules of money
         with open(os.path.join(folder, "trader.json"), encoding="utf-8") as fh:
             self.assertEqual(json.load(fh), {"agent": "dev", "role": "trader.md"})
@@ -167,7 +167,9 @@ class ThePlugins(unittest.TestCase):
         with open(os.path.join(folder, "dev.md"), encoding="utf-8") as fh:
             self.assertIn(fh.read().split("---\n", 2)[2], role)
         self.assertIn("never place a real order", role.lower())
-        for name in [n for n in found if n not in ("dev-eco", "dev-haiku", "trader", "system")]:
+        # the cards' workers are another kind (their own short prompt, few tools): tests/test_cards_run.py
+        for name in [n for n in found if n not in ("dev-haiku", "trader", "system", "cutter", "worker-dev",
+                                                   "worker-review")]:
             with open(os.path.join(folder, name + ".json"), encoding="utf-8") as fh:
                 doc = json.load(fh)
             checked = config.agent_fields(dict(doc, role="/" + doc["role"], system_prompt="/x.md"), name)
@@ -270,10 +272,14 @@ class TheHooks(unittest.TestCase):
 
     def test_the_common_rules_say_how_a_task_ends(self):
         rules = text("agent-kit", "system-prompt.md")
-        for words in ("Work a task to its end.", "a pull request opened, a review passed are not the end",
+        for words in ("A question (can it be done, how, why, what do you think) is not a task: answer it, and do no "
+                      "work for it", "a message that does not answer your question is not a yes",
+                      "the next task the user gave you",
+                      "Whether to do a thing nobody asked for is not such a choice: it is the user's.",
+                      "Work a task to its end.", "a pull request opened, a review passed are not the end",
                       "Do not stop to report or to ask whether to go on.",
                       "you work from the first to the last with no stop between them",
-                      "A question does not stop the work.", "say what you assumed, and go on",
+                      "A choice inside a task does not stop the work.", "say what you assumed, and go on",
                       "every test passes", "A test checks the code, it does not define it",
                       "Do not change, weaken, skip or delete a test to make it pass.",
                       "a test you think is wrong you report, with the reason, and leave as it is"):

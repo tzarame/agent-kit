@@ -118,7 +118,7 @@ session is in, also when other sessions work in the same folder.
 | `--opus`, `--sonnet`, `--haiku`, `--fable` | The session's model. |
 | `--low`, `--medium`, `--high`, `--xhigh`, `--max` | The session's effort. |
 | `--compact N` | The size the session compacts at, for example `200k`, and `100k` at least: the conversation is compacted 33 thousand tokens under it. It is in place of the config's `compact_window`; `default` takes the config's. |
-| `--agent NAME` | The session as the agent `NAME` (`dev`, `dev-eco`, `dev-haiku`, `design`, `qa`, `spec`, `system`, `toolsmith`, `trader`, `tutor`, or one of yours), in place of the project's `agent`. |
+| `--agent NAME` | The session as the agent `NAME` (`dev`, `dev-haiku`, `design`, `qa`, `spec`, `system`, `toolsmith`, `trader`, `tutor`, or one of yours), in place of the project's `agent`. |
 | `--plugin NAME` | One more plugin for the session; the key again for each. |
 | `--new` | Begin a new conversation, in place of the last one of the folder. The earlier ones stay in `/resume`. |
 | `--dry-run` | Print the session's config, its environment and its command line, and change nothing. A variable's value is printed only for the kit's list of harmless names (`plan.PLAIN_VARS`), any other as its fingerprint; a value is in the config file, and after a start in `sessions/ID.json`. |
@@ -137,7 +137,8 @@ Example: `kit start my-site --agent design --sonnet --high`
   Markdown file) and its plugins, such as `{"work": {"agent": "dev", "model": "opus", "system_prompt":
   "~/prompts/work.md"}}`; `agent` inside it is the agent it is built over. The kit has `dev`, `design`, `qa` and
   `spec` (`content/agents/NAME.json`). A project's field `agent` or `--agent NAME` takes one; the order is the defaults,
-  `session`, the project, the agent, then the start's keys, and the plugins add up.
+  `session`, the project's agent, the project's own fields, then the start's keys (an agent of `--agent` lies over
+  the project), and the plugins add up.
 - `projects`: one entry for each project, with its `repo`, `folder` and `autostart`, and any session field that the
   project changes. `kit start` adds the entry of a new project. The old kit called it a profile, one file each;
   its old file is read once into the entry and kept.
@@ -177,8 +178,7 @@ What each plugin holds: [content/plugins/README.md](content/plugins/README.md).
 The kit's agents (`dev`, `design`, `qa`, `spec`, `toolsmith`, `tutor`) start with the kit's own system prompt in place of
 Claude Code's, a short list of tools, the web tools for the subagents only (ask the subagent `web`), and a window
 of 256 thousand tokens (133 thousand on haiku): the session compacts 33 thousand under it, and `/autocompact` moves
-it in the session. `trader` is `dev` with the rules of trading (no real order, no key that can trade, without the owner's word). `dev-haiku` is `dev` as it is, on haiku with a window of 132 thousand. `dev-eco` is `dev` at the least cost: on haiku, a window of 133
-thousand, and only `Bash`, `Read`, `Edit`, `Write`, `Skill`, `Agent`, `ToolSearch` and `SubscribePR`. Each is a field of the agent's file in `content/agents/`: `system_prompt`, `tools`,
+it in the session. `trader` is `dev` with the rules of trading (no real order, no key that can trade, without the owner's word). `dev-haiku` is `dev` as it is, on haiku with a window of 132 thousand. Each is a field of the agent's file in `content/agents/`: `system_prompt`, `tools`,
 `subagent_tools`, `compact_window`; a project or an agent of yours sets its own over them.
 
 A session of a role is started as the agent of the role's plugin (`--agent design:design`): the file
@@ -281,7 +281,7 @@ Read `kit.log` first when a session did not get what you expected.
 | [content](content/) | What a session is made of: the agents (`agents/`) and our Claude Code plugins (`plugins/`). |
 | [dashboard](dashboard/), [centre](centre/) | The page of one machine's sessions, and the page of several machines. |
 | [tests](tests/) | The tests: `python3 -m unittest discover -s tests`; of the dashboard and the centre: `bash tests/NAME.test.sh`. |
-| [docs](docs/) | The references: the fields of the config, the cost of the context. |
+| [docs](docs/) | The references: the fields of the config, the cost of the context; [the method](docs/method.md) by which the new system is built. |
 
 ### Two products, and the parts of the orchestrator
 

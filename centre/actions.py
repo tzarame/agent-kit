@@ -40,6 +40,7 @@ NOT_AN_ACTION = {
     "run": "tmux runs it inside a session",
     "setup-files": "the set-up runs it",
     "setup-log": "the set-up runs it",
+    "wrap": "a program that starts Claude Code itself runs it",
 }
 
 # the words of `kit task`: the route of each on the screen (PROJECT and TASK stand for a project and a task's

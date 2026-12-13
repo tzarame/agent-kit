@@ -36,10 +36,7 @@ def start(project=None, user=None, args=("web",), sid="ab12", machine=None):
     config.check(user, "config.json")
     name, _, layer, given, _, _ = plan.parse_start(list(args))
     entry = config.project(user, name) or {"folder": "/h/" + name}
-    fields = config.session(KIT, user, name)
-    aname = layer.get("agent") or fields["agent"]
-    if aname:
-        fields = config.over_agent(fields, config.agent(user, aname, AGENTS.get, AGENTS))
+    fields = config.fields(KIT, user, name, layer, AGENTS.get, lambda: AGENTS)
     texts = dict(TEXTS)
     if fields["role"]:
         texts["role"] = ROLES[fields["role"].rsplit("/", 1)[1][:-3]]
@@ -71,12 +68,15 @@ class TheKeys(unittest.TestCase):
             self.assertIn("%s is gone" % key[0], str(e.exception))
             self.assertIn("--agent NAME", str(e.exception))
 
-    def test_the_agent_over_the_project_and_the_keys_over_the_agent(self):
+    def test_the_project_over_its_agent_and_the_keys_over_both(self):
         user = {"agents": {"cheap": {"model": "haiku", "effort": "low", "compact_window": 100000},
                            "big": {"model": "opus"}}}
-        s = start({"model": "sonnet", "effort": "high", "agent": "cheap"}, user)
+        s = start({"model": "sonnet", "agent": "cheap"}, user)         # the project's own field, else its agent's
         self.assertEqual([flag(s["argv"], f) for f in ("--model", "--effort", "--autocompact")],
-                         ["haiku", "low", "100000"])
+                         ["sonnet", "low", "100000"])
+        self.assertEqual(s["config"]["agent"], "cheap")
+        s = start({"model": "sonnet", "agent": "big"}, user, args=("web", "--agent", "cheap"))   # the key's agent
+        self.assertEqual([flag(s["argv"], f) for f in ("--model", "--effort")], ["haiku", "low"])
         self.assertEqual(s["config"]["agent"], "cheap")
         s = start({"agent": "cheap"}, user, args=("web", "--agent", "big", "--max"))
         self.assertEqual([flag(s["argv"], f) for f in ("--model", "--effort")], ["opus", "max"])

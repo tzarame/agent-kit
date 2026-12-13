@@ -1,0 +1,5 @@
+start
+web
+--compact
+150k
+--dry-run

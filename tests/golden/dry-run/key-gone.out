@@ -1,0 +1,4 @@
+== stdout ==
+== stderr ==
+kit start: --eco is gone; an agent in its place: --agent NAME
+exit: 2

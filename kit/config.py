@@ -504,16 +504,21 @@ def agent(user, name, source=None, known=()):
 
 def fields(kit, user, name, layer, source=None, known=list, entry=None):
     """the session's fields of the project name, as a start reckons them: the kit's defaults, the machine's session,
-    the project's entry (entry: that of a project not in the config yet, over them), and the agent of the start's
-    keys (layer), else the project's, over them; the start's keys themselves are laid over these by
-    plan.fields_of. source and known are those of agent; known is called only when there is an agent. ConfigError
-    as a start says it"""
+    the agent the config names (the project's, else the session's) and the project's entry (entry: that of a
+    project not in the config yet, over it) over the agent; with the key --agent of the start (layer), the
+    project's entry and that agent over it. The plugins of the project and the agent add up. The start's keys
+    themselves are laid over these by plan.fields_of. source and known are those of agent; known is called only
+    when there is an agent. ConfigError as a start says it"""
     out = session(kit, user, name)
     if entry is not None:
         out = over(out, entry)
-    aname = (layer or {}).get("agent") or out["agent"]
+    key = (layer or {}).get("agent")
+    aname = key or out["agent"]
     if aname:
         out = over_agent(out, agent(user, aname, source, known()))
+        if not key:                                    # the project's own fields over those of its agent
+            own = over(user.get("projects", {}).get(name, {}), entry or {})
+            out = over(out, {k: v for k, v in own.items() if k not in ("agent", "plugins")})
     return out
 
 

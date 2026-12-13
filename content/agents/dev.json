@@ -66,6 +66,7 @@
     "WebSearch",
     "WebFetch"
   ],
+  "subagent_model": "haiku",
   "compact_window": {
     "haiku": 133000,
     "*": 256000

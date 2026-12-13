@@ -1,0 +1,4 @@
+== stdout ==
+== stderr ==
+<HOME>/.config/agent-kit/config.json: session.permission_mode: 7 is not allowed; it must be one of acceptEdits, auto, bypassPermissions, manual, dontAsk, plan
+exit: 2

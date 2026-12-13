@@ -1,0 +1,4 @@
+== stdout ==
+== stderr ==
+kit start: unknown option --bogus
+exit: 2

@@ -1,0 +1,164 @@
+== stdout ==
+{
+  "id": "<ID>",
+  "project": "web",
+  "folder": "<HOME>/web",
+  "repo": null,
+  "config": {
+    "advisor": "off",
+    "compact_window": {
+      "haiku": 133000,
+      "*": 256000
+    },
+    "idle_compact": true,
+    "idle_compact_from": 100000,
+    "cache_life": null,
+    "subagent_cache_life": null,
+    "model": null,
+    "effort": null,
+    "fallback_model": null,
+    "subagent_model": "haiku",
+    "subagent_effort": null,
+    "permission_mode": "auto",
+    "prompt_suggestions": false,
+    "remote_control": true,
+    "claude_ai_skills": false,
+    "claude_ai_plugins": false,
+    "claude_ai_connectors": false,
+    "env": {
+      "CLAUDE_CODE_FORK_SUBAGENT": "sha256:5feceb66ffc8"
+    },
+    "engine": "claude",
+    "agent": "design",
+    "plugin_agent": "design:design",
+    "subagents": [],
+    "role": "<KIT>/content/agents/design.md",
+    "plugins": [
+      "design"
+    ],
+    "design_dir": "design",
+    "system_prompt": "<KIT>/content/plugins/agent-kit/system-prompt.md",
+    "system_prompt_append": null,
+    "tools": [
+      "Bash",
+      "Read",
+      "Edit",
+      "Write",
+      "Skill",
+      "Agent",
+      "AskUserQuestion",
+      "ToolSearch",
+      "SendMessage",
+      "TaskStop",
+      "Monitor",
+      "NotebookEdit",
+      "EnterPlanMode",
+      "ExitPlanMode",
+      "ReadNotifications",
+      "SubscribePR",
+      "ListAgents",
+      "PushNotification",
+      "SendUserFile",
+      "CronCreate",
+      "CronDelete",
+      "CronList",
+      "EnterWorktree",
+      "ExitWorktree",
+      "Artifact"
+    ],
+    "subagent_tools": [
+      "WebSearch",
+      "WebFetch"
+    ],
+    "mcp_servers": {},
+    "mcp_strict": false,
+    "project_config": true,
+    "bundled_skills": true,
+    "bundled_skills_off": [
+      "update-config",
+      "keybindings-help",
+      "ship-local",
+      "steward",
+      "fewer-permission-prompts",
+      "claude-approvals",
+      "loop",
+      "schedule",
+      "claude-api",
+      "workflow-authoring",
+      "claude-in-chrome",
+      "run",
+      "plugin-authoring",
+      "init"
+    ],
+    "builtin_plugins_off": [
+      "cc-plugin-easel"
+    ],
+    "subagents_off": [
+      "claude",
+      "claude-code-guide",
+      "Plan",
+      "statusline-setup",
+      "web-fetch",
+      "fork"
+    ],
+    "ask_first": [],
+    "name_prefix": null,
+    "name_postfix": null,
+    "output_style": null,
+    "keep_coding_instructions": true
+  },
+  "keys": [
+    "--agent",
+    "design"
+  ],
+  "env": {
+    "CLAUDE_CODE_SUBAGENT_MODEL": "haiku",
+    "CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS": "100000",
+    "AGENT_KIT_SESSION": "<ID>",
+    "AGENT_KIT_DESIGN_DIR": "design",
+    "CLAUDE_CODE_DISABLE_ADVISOR_TOOL": "1",
+    "ENABLE_CLAUDEAI_MCP_SERVERS": "false",
+    "AGENT_KIT_PROMPT": "1",
+    "CLAUDE_CODE_FORK_SUBAGENT": "sha256:5feceb66ffc8"
+  },
+  "unset": [
+    "CLAUDE_CODE_AUTO_COMPACT_WINDOW",
+    "AGENT_KIT_ROLE",
+    "AGENT_KIT_TASK",
+    "CLAUDE_CODE_DISABLE_NOTIFICATION_PRESENCE_CHECK",
+    "AGENT_KIT_PLUGIN_PROMPTS",
+    "CLAUDE_CODE_SUBAGENT_EFFORT"
+  ],
+  "mcp": null,
+  "argv": [
+    "claude",
+    "--permission-mode",
+    "auto",
+    "--name",
+    "web-<ID>-design",
+    "--plugin-dir",
+    "<KIT>/content/plugins/agent-kit",
+    "--plugin-dir",
+    "<KIT>/content/plugins/design",
+    "--system-prompt-snapshot",
+    "off",
+    "--agent",
+    "design:design",
+    "--tools",
+    "Bash,Read,Edit,Write,Skill,Agent,AskUserQuestion,ToolSearch,SendMessage,TaskStop,Monitor,NotebookEdit,EnterPlanMode,ExitPlanMode,ReadNotifications,SubscribePR,ListAgents,PushNotification,SendUserFile,CronCreate,CronDelete,CronList,EnterWorktree,ExitWorktree,Artifact,WebSearch,WebFetch",
+    "--remote-control",
+    "--remote-control-session-name-prefix",
+    "web-design",
+    "--prompt-suggestions",
+    "false",
+    "--settings",
+    "{\"syncClaudeAiSkills\":false,\"syncClaudeAiPlugins\":false,\"skillOverrides\":{\"update-config\":\"off\",\"keybindings-help\":\"off\",\"ship-local\":\"off\",\"steward\":\"off\",\"fewer-permission-prompts\":\"off\",\"claude-approvals\":\"off\",\"loop\":\"off\",\"schedule\":\"off\",\"claude-api\":\"off\",\"workflow-authoring\":\"off\",\"claude-in-chrome\":\"off\",\"run\":\"off\",\"plugin-authoring\":\"off\",\"init\":\"off\"},\"enabledPlugins\":{\"cc-plugin-easel@builtin\":false},\"permissions\":{\"deny\":[\"Agent(claude)\",\"Agent(claude-code-guide)\",\"Agent(Plan)\",\"Agent(statusline-setup)\",\"Agent(web-fetch)\",\"Agent(fork)\",\"Agent(design:design)\"]}}",
+    "--autocompact",
+    "256000"
+  ]
+}
+== stderr ==
+kit start --dry-run: would {"trust": "<HOME>/web", "in": "<HOME>/.claude.json"}
+kit start --dry-run: would {"write": "<HOME>/.config/agent-kit/sessions/<ID>.json"}
+kit start --dry-run: would {"tmux": ["new-session", "-d", "-s", "<ID>", "<PYTHON>", "-I", "<KIT>/kit/__main__.py", "run", "<ID>", ";", "set-option", "-t", "=<ID>:", "@agent-kit", "web"], "in": "<HOME>/web"}
+exit: 0

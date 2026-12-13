@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "user": {"claude_ai_connectors": false},
+  "session": {"model": "haiku", "effort": "xhigh", "context_window": 200000, "agent": "dev"},
+  "projects": {"web": {"model": "opus"}}
+}

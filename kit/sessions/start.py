@@ -548,7 +548,8 @@ def own(io, folder, agent, sid=None):
     return bool(chats) and chats[0] not in whose
 
 
-def start(io, args, detached=False, task=None, made=None, again=None, ready=None, resume=None, back=None):
+def start(io, args, detached=False, task=None, made=None, again=None, ready=None, resume=None, back=None,
+          only=None):
     """kit start; detached: the session is started and not opened, for kit autostart; task: (the first message, the
     task's PROJECT/ID) of a session started for a task, by kit task give, and then, to go on with a conversation
     that asked, (the conversation's ID, the message that answers it): used when the folder still has it; made: a
@@ -556,7 +557,9 @@ def start(io, args, detached=False, task=None, made=None, again=None, ready=None
     running session of the project, which is started anew in its own tmux session, for kit restart; ready: asked
     before the first write, and when it says no, nothing is done and the code is NOT_IDLE; resume: by the
     session's folder, the ID of the conversation it goes on with, unless the keys have --new; back: the ID of an
-    ended session, started again under it in a new tmux session, for kit restart. With no word at all: choose"""
+    ended session, started again under it in a new tmux session, for kit restart; only: a function given the
+    session's config when every check has passed, in place of the start: nothing is written and no session is
+    made, for kit wrap. With no word at all: choose"""
     if not args and again is None and back is None and task is None:
         return choose(io)
     said = "restart" if again or back else "start"
@@ -597,6 +600,8 @@ def start(io, args, detached=False, task=None, made=None, again=None, ready=None
     except OSError as e:
         io.err.write("kit %s: %s\n" % (said, why(e)))
         return 1
+    if only is not None:
+        return only(doc)
     words = tmux.new_session(doc["id"], name, io.python, io.main)
     if again:
         at = tmux.pane(io, again)

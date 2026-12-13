@@ -1,0 +1,6 @@
+{
+  "version": 5,
+  "projects": {
+    "web": {"project_config": false, "agent": "dev"}
+  }
+}

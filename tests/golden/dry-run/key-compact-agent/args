@@ -1,0 +1,7 @@
+start
+web
+--agent
+dev
+--compact
+150000
+--dry-run

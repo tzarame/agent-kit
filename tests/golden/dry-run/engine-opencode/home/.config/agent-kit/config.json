@@ -1,0 +1,4 @@
+{
+  "version": 5,
+  "projects": {"web": {"engine": "opencode", "model": "anthropic/claude-sonnet-4", "permission_mode": "bypassPermissions"}}
+}

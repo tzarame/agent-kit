@@ -6,7 +6,8 @@
 # decision 5), unless --no-restart. It asks nothing, so the centre can call it over ssh as a person calls it at the
 # machine. The last line says what happened, and the exit code is 0 when the copy is at the newest (moved now, or
 # there already), 1 when it is not, 2 for a wrong key, and 3 when it moved but the set-up left work not done (a
-# sign-in missing, a package not installed): the new kit is there, the machine needs a look.
+# sign-in missing, a package not installed) or the command kit is of another copy, which this run did not change:
+# the new kit is there, the machine needs a look.
 set -uo pipefail
 RESTART=1
 for a in "$@"; do
@@ -47,6 +48,13 @@ installed() {
   [ -n "$p" ] && [ "$(readlink -f "$p" 2>/dev/null)" = "$KIT/kit/__main__.py" ]
 }
 if installed; then SET=(--no-start); else SET=(--prepare); fi
+# a command kit of another copy (not none: that is a start without installation) is said, and left as it is
+OTHER=
+if [ "${SET[0]}" = --prepare ] && { [ -e "$CMD" ] || [ -L "$CMD" ]; }; then
+  OTHER=$(sed -n 's/^exec python3 -I \(.*\) "\$@"$/\1/p' "$CMD" 2>/dev/null | head -n 1); OTHER=${OTHER#\'}; OTHER=${OTHER%\'}
+  [ ! -L "$CMD" ] || OTHER=$(readlink -f "$CMD" 2>/dev/null || readlink "$CMD")   # a link to nothing too
+  [ -n "$OTHER" ] || OTHER=$CMD
+fi
 # the set-up asks nothing and waits for no person (AGENT_KIT_NO_ASK), in a session of its own with no input
 S=(); ! command -v setsid >/dev/null || S=(setsid -w)
 # the control centre's unit is started anew by the set-up (the change centre-run), unless --no-restart
@@ -59,5 +67,9 @@ if [ "$RESTART" = 1 ]; then
   python3 -I -u "$KIT/kit/__main__.py" restart --all < /dev/null   # -u: each line at once, also into a file
 else
   echo "kit update: the running sessions keep the old code (--no-restart): kit restart --all"
+fi
+if [ -n "$OTHER" ]; then
+  echo "kit update: the command $CMD is of another copy ($OTHER) and was left so: bash $KIT/install/setup.sh makes it this copy's"
+  echo "kit update: moved from $WAS to $(at), but the command kit is of another copy"; exit 3
 fi
 echo "kit update: moved from $WAS to $(at)"; exit 0

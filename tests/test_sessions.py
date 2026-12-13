@@ -493,7 +493,7 @@ class TheStart(Home):
         self.assertEqual(self.start("web", "--high"), 0)
         doc = self.session()
         argv = doc["argv"]
-        self.assertEqual((plan_flag(argv, "--model"), plan_flag(argv, "--effort")), ("opus", "high"))
+        self.assertEqual((plan_flag(argv, "--model"), plan_flag(argv, "--effort")), ("sonnet", "high"))
         self.assertEqual(plan_flag(argv, "--system-prompt").split("\n\n")[0], "Work this way.")
         self.assertIn("You are a developer.", plan_flag(argv, "--system-prompt"))
         self.assertTrue(os.path.isfile(prompt))
@@ -514,8 +514,8 @@ class TheStart(Home):
         web = self.folder("web")
         self.user({"version": 3, "agents": {"work": {}}, "projects": {"web": {"folder": web}}})
         self.assertEqual(self.start("web", "--agent", "nope"), 2)
-        self.assertIn("agent: nope: no such agent; there are design, dev, dev-eco, dev-haiku, qa, spec, system, toolsmith, trader, "
-                      "tutor, work", self.io.err.getvalue())
+        self.assertIn("agent: nope: no such agent; there are cutter, design, dev, dev-haiku, qa, spec, system, toolsmith, "
+                      "trader, tutor, work, worker-dev, worker-review", self.io.err.getvalue())
         self.assertEqual(self.calls("tmux"), [])
 
     def test_a_prompt_s_file_that_is_missing(self):
@@ -546,7 +546,7 @@ class TheStart(Home):
     def test_an_agent_there_is_not_writes_no_file(self):
         self.folder("web")
         self.assertEqual(self.start("web", "--agent", "nope"), 2)
-        self.assertIn("agent: nope: no such agent; there are design, dev, dev-eco, dev-haiku, qa", self.io.err.getvalue())
+        self.assertIn("agent: nope: no such agent; there are cutter, design, dev, dev-haiku, qa", self.io.err.getvalue())
         self.assertEqual(self.files(), [])
 
     def test_a_plugin_there_is_not(self):

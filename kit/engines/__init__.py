@@ -12,7 +12,7 @@ def make(name, entry, fields, sid, plugins, layer=None, given=(), machine=None, 
     """the session's config: its ID, the project, its folder and repository, the fields with the start's keys over
     them, the keys as given, the environment, the variables to drop, the MCP servers' file and the command line.
     plugins is {name: folder} of the plugins there are; machine is the machine's variables (GitHub as the App), under
-    the kit's own; fields has the agent's over the project's already (config.agent); texts is {field: the text of
+    the kit's own; fields has the agent's and the project's already (config.fields); texts is {field: the text of
     its file} of role, system_prompt and system_prompt_append; mcp_file is where the session's MCP servers are written;
     talked is false when the folder has no conversation yet or the start has the key --new, and then --continue, which
     stops claude in a folder with no conversation, is left out; it is the ID of a conversation when a restart knows

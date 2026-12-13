@@ -1,0 +1,5 @@
+start
+web
+--agent
+qa
+--dry-run

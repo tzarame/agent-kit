@@ -242,6 +242,51 @@ class TheLayers(Folder):
                          "projects": {"web": {"folder": "/w", "model": "opus"}}})
         self.assertEqual((f["model"], f["effort"]), ("opus", "high"))
 
+    def test_the_project_over_its_agent_and_the_key_s_agent_over_the_project(self):
+        w = {"haiku": 133000, "*": 256000}
+        agents = {"dev": {"compact_window": w, "plugins": ["dev"], "env": {"A": "1", "B": "1"}},
+                  "cheap": {"model": "haiku", "effort": "low"}}
+        doc = {"session": {"model": "opus", "plugins": ["all"]},
+               "projects": {"web": {"folder": "/w", "agent": "dev", "compact_window": 400000, "plugins": ["openspec"],
+                                    "env": {"B": "2"}},
+                            "api": {"folder": "/a", "agent": "cheap", "model": "sonnet"},
+                            "old": {"folder": "/o", "agent": "cheap"},
+                            "none": {"folder": "/n", "agent": None, "effort": "max"}}}
+        user, kit = config.read(self.user(doc))
+
+        def of(name, layer=None, entry=None):
+            return config.fields(kit, user, name, layer, agents.get, lambda: agents, entry)
+        f = of("web")
+        self.assertEqual((f["compact_window"], f["agent"]), (400000, "dev"))
+        self.assertEqual(f["plugins"], ["openspec", "dev"])                 # as before: the project's, the agent's
+        self.assertEqual(f["env"], {"A": "1", "B": "2"})
+        f = of("api")
+        self.assertEqual((f["model"], f["effort"], f["agent"]), ("sonnet", "low", "cheap"))
+        self.assertEqual(of("old")["model"], "haiku")                       # the agent over the user's session
+        f = of("api", {"agent": "cheap"})                                   # the key's agent over the project
+        self.assertEqual((f["model"], f["agent"]), ("haiku", "cheap"))
+        f = of("web", {"agent": "dev"})
+        self.assertEqual((f["compact_window"], f["env"]), (w, {"A": "1", "B": "1"}))
+        f = of("none")
+        self.assertEqual((f["agent"], f["effort"], f["model"]), (None, "max", "opus"))
+        f = of("new", entry={"folder": "/x", "agent": "dev", "compact_window": 300000})   # not in the config yet
+        self.assertEqual((f["compact_window"], f["agent"]), (300000, "dev"))
+        user2, _ = config.read(self.user({"session": {"agent": "cheap"}, "projects": {"web": {"folder": "/w",
+                                                                                              "effort": "high"}}}))
+        f = config.fields(kit, user2, "web", None, agents.get, lambda: agents)      # the session's agent
+        self.assertEqual((f["model"], f["effort"], f["agent"]), ("haiku", "high", "cheap"))
+        self.assertNotIn("folder", f)
+        a, b = {"type": "http", "url": "https://a.example/mcp"}, {"type": "http", "url": "https://b.example/mcp"}
+        served = {"srv": {"mcp_servers": {"docs": a, "db": a}, "model": "haiku", "compact_window": 256000}}
+        user3, _ = config.read(self.user({"session": {"agent": "srv"}, "projects": {
+            "web": {"folder": "/w", "mcp_servers": {"db": b}, "model": None, "compact_window": 300000},
+            "bare": {"folder": "/b", "agent": None}}}))
+        f = config.fields(kit, user3, "web", None, served.get, lambda: served)
+        self.assertEqual(f["mcp_servers"], {"docs": a, "db": b})            # joined by the name, the project's own
+        self.assertEqual((f["model"], f["compact_window"]), (None, 300000))  # a project's null clears its agent's
+        f = config.fields(kit, user3, "bare", None, served.get, lambda: served)
+        self.assertEqual((f["agent"], f["mcp_servers"]), (None, {}))        # a project's null agent: no agent
+
     def test_a_window_of_a_layer_is_replaced_whole(self):
         """an upper layer's object is replaced by a lower layer's number, and the other way; null clears it"""
         w = {"haiku": 133000, "*": 256000}

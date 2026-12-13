@@ -1,0 +1,6 @@
+{
+  "version": 5,
+  "projects": {
+    "web": {"agent": "dev", "model": "sonnet", "tools": ["Bash", "Read"], "remote_control": false}
+  }
+}
