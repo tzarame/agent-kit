@@ -38,13 +38,13 @@ class TheSources(unittest.TestCase):
     def test_the_kit_s_content_and_the_folder_the_config_names(self):
         self.assertEqual(self.io.content(), self.content)
         agent(self.content, "writer")
-        self.assertEqual(sorted(self.io.agent_files()), ["cutter", "design", "dev", "dev-haiku", "qa", "spec", "system", "toolsmith", "trader", "tutor", "worker-dev",
+        self.assertEqual(sorted(self.io.agent_files()), ["design", "dev", "dev-haiku", "orchestrator", "qa", "spec", "system", "toolsmith", "trader", "tutor", "worker-dev",
                           "worker-review", "writer"])
         self.assertEqual(self.io.agent_files()["qa"], os.path.join(self.io.kit, "content", "agents", "qa.json"))
         for text in ("{}", "not json"):                      # no folder named; a fault the start will name
             put(self.io.config, text)
             self.assertIsNone(self.io.content())
-            self.assertEqual(sorted(self.io.agent_files()), ["cutter", "design", "dev", "dev-haiku", "qa", "spec", "system", "toolsmith",
+            self.assertEqual(sorted(self.io.agent_files()), ["design", "dev", "dev-haiku", "orchestrator", "qa", "spec", "system", "toolsmith",
                                                          "trader", "tutor", "worker-dev", "worker-review"])
 
     def test_the_content_s_agents_and_plugins_over_the_kit_s_own(self):

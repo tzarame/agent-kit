@@ -1,4 +1,4 @@
 == stdout ==
 == stderr ==
-agent: nobody: no such agent; there are design, dev, dev-haiku, qa, spec, system, toolsmith, trader, tutor
+agent: nobody: no such agent; there are design, dev, dev-haiku, orchestrator, qa, spec, system, toolsmith, trader, tutor, worker-dev, worker-review
 exit: 2

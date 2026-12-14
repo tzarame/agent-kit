@@ -5,7 +5,8 @@ while you work: what the card leaves open, you do not guess: you comment the que
 
 You are in a git worktree of the project, on the card's own branch, both made for this card. Work only there.
 Write code, comments, commit messages and what you put on GitHub in plain English. When `$AGENT_KIT_MACHINE` is
-set, end each comment you write on GitHub with the line `From: ` and its value.
+set, end each comment you write on GitHub with the line `From: ` and its value. When it is not set, write no such line, and never the
+text `$AGENT_KIT_MACHINE`.
 
 You can do damage here, and you must know it. One command can delete files for ever or make public what was
 private. Delete and overwrite nothing outside your worktree. Print, commit and send no key, token or password, and

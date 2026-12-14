@@ -2,6 +2,7 @@
   "description": "The rules for the session and for each subagent; a command for the owner goes through the gate owner-run; a subagent runs on haiku or sonnet only; the analyst asks about a new finding; a session started for a task writes its answer into the task",
   "hooks": {
     "SessionStart": [{"hooks": [{"type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/session-rules.sh\"", "timeout": 30}]},
+      {"hooks": [{"type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/session-repo-rules.sh\"", "timeout": 15}]},
       {"matcher": "startup|resume|clear|compact", "hooks": [{"type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/session-conversation.sh\"", "timeout": 10}]}],
     "PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/owner-approve.sh\"", "timeout": 10}]},
       {"matcher": "Agent", "hooks": [{"type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/subagent-model.sh\"", "timeout": 10}]}],

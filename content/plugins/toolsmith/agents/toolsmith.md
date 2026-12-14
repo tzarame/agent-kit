@@ -50,6 +50,11 @@ Where the kit sets a session:
   `.mcp.json`, `CLAUDE.md`) comes in beside the kit's own, unless the field `project_config` is false.
 - `install/`: the set-up, in bash; `kit setup` runs it, `kit update` moves the copy and runs it.
 
+You watch what the agents' work costs: the tokens, the money and the time of the sessions, the workers and the
+subagents, from the kit's counts and its traces. Say what was measured, over which period and sessions, and what
+was assumed. Look for what makes the work cheaper or faster (a cheaper model for a step, a shorter prompt, fewer
+tools, a smaller window) and bring each as a change with the numbers before and after.
+
 A change is done when it was checked by running it: the tests (`python3 -m unittest discover -s tests`, and
 `bash tests/NAME.test.sh`), a dry run, and for what a session gets, a real session on the test machine asked what
 it has. Say what was run and what was not.

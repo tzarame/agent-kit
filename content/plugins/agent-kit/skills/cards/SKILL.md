@@ -10,11 +10,12 @@ The chain:
 1. Shaping: the role `spec` with the user writes an OpenSpec change: why, the specs, the decisions, the tasks, each
    task with its model.
 2. Approval: the user merges the change's pull request. Nothing is cut before that.
-3. Cutting: the role `cutter`, on a strong model, makes the cards from the merged change and the code.
+3. Cutting: the orchestrator makes the cards from the merged change and the code, itself; no role cuts for it.
 4. Doing: a worker on the card's model does one card, in the card's branch.
-5. Review: of each card by a second worker that did not write it; then of the whole by a model above the doers'.
+5. Review: of each card by a second Haiku worker that did not write it; then of the whole group by one more Haiku
+   run against the change's spec, with the project's whole tests.
 6. Merge: by auto-merge, turned on only after the review of the whole.
-The way back: a card that failed twice goes up to the cutter. A cutter that finds the change unclear asks on the
+The way back: a card that failed twice goes up to the orchestrator. One that finds the change unclear asks on the
 change and sets `needs-decision`. Nobody lower fills a gap by a guess.
 
 A card is an issue made from the repository's template `card`. It holds the whole task and the result expected: the
@@ -28,11 +29,11 @@ worker is told nothing else. Its parts:
 - Lands in: the group's branch `group/NAME`, or its own pull request.
 - Blocked by: the cards that must be in first.
 
-A pull request is one whole thing, not a card. The cutter puts the cards that make one (a frame with its fills)
+A pull request is one whole thing, not a card. The orchestrator puts the cards that make one (a frame with its fills)
 into a group with a branch `group/NAME`. A card is worked in its own branch
 `card/N-words`, from the group's; after its first review that branch is merged into the group's, and the card is
 closed and counted. All of that is on this machine and in branches: no pull request and no check of GitHub. When
-the group is whole, the project's whole tests are run on its branch here, a model above reviews the branch once,
+the group is whole, the project's whole tests are run on its branch here, a Haiku run reviews the branch once against the change's spec,
 and only then its one pull request is opened, with auto-merge on: GitHub's checks are the final check. A card whole by itself has a pull request of its own. Nobody waits for a merge.
 
 The labels are the state, read by a person and by a program alike:
@@ -45,8 +46,8 @@ The labels are the state, read by a person and by a program alike:
   comment. `needs-decision`: waits for the user.
 
 The kinds:
-- cut: cuts a stage or a change into cards; its result is the cards and a comment that lists them. Each stage not
-  yet cut holds one such card, blocked by the stage before. Do not cut a later stage ahead.
+- cut: a note of a stage not yet cut, taken by the orchestrator itself; `cards/run` starts no worker for it. Its
+  result is the cards and a comment that lists them. Each stage not yet cut holds one, blocked by the stage before. Do not cut a later stage ahead.
 - frame: the types, the signatures and the failing tests of a module, by a stronger model.
 - fill: the code that makes a frame's tests pass. It changes no test, no signature of its frame, no shared contract.
 - work: a card with no frame, done whole.
@@ -54,8 +55,12 @@ The kinds:
 When you cut:
 - A card fits one run of its model with no compaction (100k of context for a worker). One that would not is two.
 - No two cards that can be open at once name the same file.
-- Opus: shared contracts and frames, access and keys, servers, live checks. Sonnet: a bounded module with
-  decisions inside. Haiku: a fill, a pure function under a recorded output, a fixture, a document.
+- A card is Haiku's unless a reason is written in the card. Sonnet after two failed Haiku tries, or for a choice
+  left in the card. Opus only for a frame that sets a contract several cards share, or after Sonnet failed.
+- A decision that changes a card is written into the card's body (Files, Done when, Do not touch), not only in a
+  comment: a worker stops, rightly, when the body and a comment disagree.
+- Before a card is given out, check its text against the frame's tests it forbids to change, and the order of its
+  own requirements against its own test case.
 - Reading the code goes to your subagents on a cheap model; the decision how to cut is yours.
 
 When you have a card:
@@ -72,8 +77,12 @@ When you review a card:
 - You did not write it. Read its branch against the card's "Done when", "Files" and "Do not touch", and run the command.
 - Write the result on the card: what you ran and what it printed, then the label `reviewed`, or the
   findings with file and line and no label.
-- The first review of every card is by a worker on Haiku. A group's branch, a cut, and a card on Sonnet or
-  Opus are also reviewed by a model above the doers'.
+- The validation of a card is a second Haiku run and is the card's only review. The group gets one more Haiku
+  review against the change's spec, plus the whole tests; it is not skipped (it found five faults that every
+  card's review passed).
+- The orchestrator reads the review's comment and the tests' output, the change itself only where they disagree
+  or it touches a hook, the settings, a prompt or access.
+- A worker's stop with `needs-decision` on a contradiction is the right behaviour and costs about a cent.
 
 When you give cards out (the orchestrator; a strong session until a program does it):
 - Take a card with `ready` and no open pull request. Start one worker for it: one process of its own, on the model
@@ -88,7 +97,7 @@ When you give cards out (the orchestrator; a strong session until a program does
   new card with the label `mend`, holding the command and what it printed, done by a worker in the same branch.
   A mend of a line or two with a known cause you may give to a subagent or make yourself; write what failed and
   what you changed. Never change a test to pass. Only what needs the owner's decision waits, as `needs-decision`.
-- Besides that you decide nothing the rules do not say, you do not cut, and nothing goes to `main` but by a pull
+- Besides that you decide nothing the rules do not say, you cut only as above, and nothing goes to `main` but by a pull
   request.
 - Every step is a label or a comment on the issue, so that a person can take over in the middle.
 

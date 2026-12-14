@@ -1,6 +1,7 @@
 [
   "design:design",
   "dev:dev",
+  "orchestrator:orchestrator",
   "qa:qa",
   "spec:spec",
   "toolsmith:toolsmith",

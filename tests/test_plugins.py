@@ -137,8 +137,11 @@ class ThePlugins(unittest.TestCase):
                 seen.append(name)
                 self.assertIn("fork", d["subagents_off"], name)
                 self.assertEqual(d["env"].get("CLAUDE_CODE_FORK_SUBAGENT"), "0", name)
-                self.assertEqual(d.get("subagent_model"), "haiku", name)     # a subagent with no model of its own
-        self.assertEqual(seen, ["design.json", "dev.json", "qa.json", "spec.json", "toolsmith.json", "tutor.json"])
+                if name != "orchestrator.json":          # it names the model in each call of a subagent
+                    self.assertEqual(d.get("subagent_model"), "haiku", name)     # a subagent with no model of its own
+                else:
+                    self.assertNotIn("subagent_model", d)
+        self.assertEqual(seen, ["design.json", "dev.json", "orchestrator.json", "qa.json", "spec.json", "toolsmith.json", "tutor.json"])
         # one built over another has both from it, its own fields laid over
         with open(os.path.join(folder, "dev.json")) as f:
             dev = json.load(f)
@@ -152,7 +155,7 @@ class ThePlugins(unittest.TestCase):
     def test_the_agents_of_the_kit_s_source(self):
         folder, names = os.path.join(ROOT, "content", "agents"), dict(plugins())
         found = sorted(n[:-5] for n in os.listdir(folder) if n.endswith(".json"))
-        self.assertEqual(found, ["cutter", "design", "dev", "dev-haiku", "qa", "spec", "system", "toolsmith", "trader", "tutor",
+        self.assertEqual(found, ["design", "dev", "dev-haiku", "orchestrator", "qa", "spec", "system", "toolsmith", "trader", "tutor",
                                  "worker-dev", "worker-review"])
         # dev on haiku: the one agent that names a model
         with open(os.path.join(folder, "dev-haiku.json"), encoding="utf-8") as fh:
@@ -168,7 +171,7 @@ class ThePlugins(unittest.TestCase):
             self.assertIn(fh.read().split("---\n", 2)[2], role)
         self.assertIn("never place a real order", role.lower())
         # the cards' workers are another kind (their own short prompt, few tools): tests/test_cards_run.py
-        for name in [n for n in found if n not in ("dev-haiku", "trader", "system", "cutter", "worker-dev",
+        for name in [n for n in found if n not in ("dev-haiku", "trader", "system", "worker-dev",
                                                    "worker-review")]:
             with open(os.path.join(folder, name + ".json"), encoding="utf-8") as fh:
                 doc = json.load(fh)
@@ -204,7 +207,7 @@ class ThePlugins(unittest.TestCase):
         """Claude Code does not load a plugin given without the one it depends on, and each session of the kit has
         agent-kit; a role's other plugins (spec and toolsmith name openspec and dev) are no dependency"""
         listed = json.loads(text("agent-kit", "built-agents.json"))
-        self.assertEqual(listed, ["design:design", "dev:dev", "qa:qa", "spec:spec", "toolsmith:toolsmith",
+        self.assertEqual(listed, ["design:design", "dev:dev", "orchestrator:orchestrator", "qa:qa", "spec:spec", "toolsmith:toolsmith",
                                   "tutor:tutor"])
         roles = {a.split(":")[0] for a in listed}
         for name, path in plugins():

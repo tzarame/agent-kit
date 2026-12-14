@@ -8,7 +8,7 @@ label() { gh label create "$1" --repo "$repo" --color "$2" --description "$3" --
 label model:haiku   c5def5 "A card for an agent on Haiku"
 label model:sonnet  5319e7 "A card for an agent on Sonnet"
 label model:opus    3b1d8f "A card for the strong model"
-label card:cut      fbca04 "Cuts a stage or a change into cards (the role cutter)"
+label card:cut      fbca04 "A stage not yet cut: the orchestrator cuts it itself, no worker"
 label card:frame    0e8a16 "The types, signatures and tests of a module"
 label card:fill     c2e0c6 "Fills a frame; may not change it"
 label card:work     bfdadc "A card with no frame: done whole by one agent"

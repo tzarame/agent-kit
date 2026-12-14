@@ -9,9 +9,9 @@ own: the branch `card/N-WORDS` from the branch the card lands in (`group/NAME`, 
 the card, the card's comments and `docs/cards.md`.
 
 The card is an issue of the repository this file is in, and the worktree is one of this checkout. The role is the
-card's label `worker:worker-NAME`, else `worker-dev`; `cutter` for a card `card:cut`; with --review,
-`worker-review` on Haiku, in the same worktree, whatever the card's model (a cut is reviewed by a model above, not
-here). The model is the label `model:NAME`. A second try goes on in the first one's worktree and is told so.
+card's label `worker:worker-NAME`, else `worker-dev`; with --review,
+`worker-review` on Haiku, in the same worktree, whatever the card's model. A card `card:cut` starts no worker: the
+orchestrator cuts it itself (W18). The model is the label `model:NAME`. A second try goes on in the first one's worktree and is told so.
 --print shows the plan and the first message and starts nothing.
 
 It writes the try's files (prompt.txt, stream.jsonl, err.txt, count.json) under
@@ -65,15 +65,13 @@ def words(title):
 
 def choose(labels, review):
     """(role, model) of the run, by the card's labels"""
+    if "card:cut" in labels:
+        raise Stop("a card card:cut starts no worker: the orchestrator cuts a card itself (W18)")
     if review:
-        if "card:cut" in labels:
-            raise Stop("a cut is reviewed by a model above its own, not by the first review")
         return "worker-review", "haiku"
     model = [l[6:] for l in labels if l.startswith("model:")]
     if len(model) != 1 or model[0] not in MODELS:
         raise Stop("the card needs one label model:haiku, model:sonnet or model:opus")
-    if "card:cut" in labels:
-        return "cutter", model[0]
     role = [l[7:] for l in labels if l.startswith("worker:")]
     # only a role of the workers' family: a label is not to start the system agent or a machine's own
     if len(role) > 1 or (role and not (NAME.fullmatch(role[0]) and role[0].startswith("worker-"))):
@@ -102,13 +100,12 @@ def message(repo, n, card, branch, base, page, role, left=""):
         lines.append("The page below is what the worker that did the card was given: its rules are that worker's, "
                      "and you check the work against them. You follow your own role: you change no file, push "
                      "nothing, and write the review's comment.")
-    elif left is not None and role != "cutter" and left != "":
+    elif left is not None and left != "":
         lines.append("An earlier try worked here before you. Its commits are in `git log origin/%s..HEAD`, and "
                      "`git status --short` shows what it left uncommitted:\n%s\nRead the card's comments for "
                      "what it did, and go on from there or undo it." % (base, left))
     out = "\n".join(lines) + "\n"
-    if role != "cutter":                             # a cutter works by the skill cards, not by the worker's page
-        out += "\n===== docs/cards.md =====\n" + page.strip() + "\n"
+    out += "\n===== docs/cards.md =====\n" + page.strip() + "\n"
     out += "\n===== THE CARD #%d: %s =====\n" % (n, card["title"]) + "Labels: " + ", ".join(card["labels"]) \
         + "\n\n" + card["body"].strip() + "\n"
     for i, c in enumerate(card["comments"], 1):

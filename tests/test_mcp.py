@@ -241,7 +241,7 @@ class TheAdd(Home):
             self.assertEqual(self.run_kit("add", "docs", *args, "--file", self.docs), 2, args)
             self.assertEqual(self.bytes(), before)
         self.assertEqual(self.run_kit("add", "docs", "--agent", "nope", "--file", self.docs), 2)
-        self.assertIn("agent: nope: no such agent; there are cutter, design, dev", self.io.err.getvalue())
+        self.assertIn("agent: nope: no such agent; there are design, dev", self.io.err.getvalue())
         self.assertEqual(self.run_kit("add", "docs", "--file", self.docs), 2)
         self.assertIn("one layer's key, and one only", self.io.err.getvalue())
         self.assertNotIn("agents", self.read())

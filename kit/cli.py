@@ -85,8 +85,8 @@ kit start
                        (N like 200k or 200000, 100k at least: Claude Code
                        takes no less); default: the config's
   --agent NAME         the session as this agent, in place of the project's:
-                       dev, dev-haiku, design, qa, spec, system,
-                       toolsmith, trader, tutor, the cards' own cutter,
+                       dev, dev-haiku, design, orchestrator, qa, spec,
+                       system, toolsmith, trader, tutor,
                        worker-dev, worker-review (cards/run starts them),
                        or one of the machine's own
   --plugin NAME        one more plugin; the key again for each

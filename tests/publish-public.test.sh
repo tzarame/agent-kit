@@ -22,9 +22,9 @@ has() { case $2 in *"$3"*) ok "$1" ;; *) no "$1" "no '$3' in: $2" ;; esac; }
 W="$T/work"; PRIV="$T/private.git"; PUBR="$T/public.git"
 git init -q --bare "$PRIV"; git init -q --bare "$PUBR"
 git clone -q "$PRIV" "$W" 2>/dev/null
-mkdir -p "$W"/{bin,kit,content,install,dashboard,centre,docs,tests,.claude-plugin,.github,openspec}
+mkdir -p "$W"/{bin,kit,cards,content,install,dashboard,centre,docs,tests,.claude-plugin,.github,openspec}
 cp "$REPO"/.github/{publish-public.sh,export-public.sh,privacy-scan.py,privacy-allow.txt} "$W/.github/"
-for d in bin kit install dashboard centre docs .claude-plugin; do echo "$d" > "$W/$d/file"; done
+for d in bin kit cards install dashboard centre docs .claude-plugin; do echo "$d" > "$W/$d/file"; done
 printf '#!/bin/sh\nexit 0\n' > "$W/content/build"; chmod +x "$W/content/build"
 printf 'import unittest\nclass T(unittest.TestCase):\n    def test_a(self):\n        self.assertTrue(True)\n' > "$W/tests/test_a.py"
 printf '#!/bin/sh\nexit 0\n' > "$W/tests/a.test.sh"

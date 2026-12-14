@@ -1,0 +1,10 @@
+{
+ "name": "orchestrator",
+ "description": "The orchestrator: leads the project, sets the tasks, directs the agents and the subagents and names the model of each; no hook limits its writing.",
+ "author": {
+  "name": "agent-kit"
+ },
+ "dependencies": [
+  "agent-kit"
+ ]
+}

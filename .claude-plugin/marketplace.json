@@ -21,6 +21,11 @@
    "description": "How a thing looks and how an interface works."
   },
   {
+   "name": "orchestrator",
+   "source": "./content/plugins/orchestrator",
+   "description": "The orchestrator: leads the project, sets the tasks, directs the agents and the subagents and names the model of each; no hook limits its writing."
+  },
+  {
    "name": "qa",
    "source": "./content/plugins/qa",
    "description": "Quality assurance: testing a product as a user would and reporting each finding; the session changes no file of the project."

@@ -23,6 +23,13 @@ A card is a GitHub issue with these parts. Read all of them, and its comments, b
 
 A comment on the card changes the card. Where a comment and the card differ, the comment wins.
 
+## Why a card may stop you
+
+The orchestrator cuts so that a cheap model can do the card. When the body and a comment of the card disagree, or
+the card's text disagrees with a test of the frame you may not change, you stop and ask (rule 6). That is the right
+behaviour and costs about a cent. Your card is Haiku's unless a reason is written in it; the review of it is a
+second Haiku run, and the group gets one more review against the change's spec.
+
 ## The rules
 
 One run of yours is one try. A card has two tries at most.

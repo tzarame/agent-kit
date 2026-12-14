@@ -5,6 +5,15 @@ description: How to work with GitHub through `gh` - a branch, a pull request and
 The rules of the session say what: a branch and a pull request for a task, auto-merge on, an issue only for what
 cannot be done now. This is how.
 
+The rules of the repository:
+- The page of the rules of a GitHub repository comes from `repo-rules`: the hook gives it at the start of every
+  session, the kit's, a built agent's and a worker's. Any session or worker may run `repo-rules` itself.
+- Plan the pull requests by the page before the first commit: how many, and which paths go in which.
+- A change that needs an approval the page names goes in a pull request of its own. Tell the owner early.
+- Ask the owner early for what only he can do: a bypass, a tag, a rule that must change.
+- When GitHub refuses what the page allows, run `repo-rules --fresh` and work by the new page: the copy may be old.
+- A bypass is not a permission. The page gives the rule; a bypass is the owner's to allow.
+
 A pull request:
 - Look first for an open one of the branch or of the same subject, and add to it: `gh pr list --head BRANCH`,
   `gh pr list --search WORDS`.
@@ -24,7 +33,7 @@ Auto-merge:
   checked.
 - When a required check fails by design and the owner must merge with his bypass, turn it off
   (`gh pr merge N --disable-auto`) and say so: with it on, his page shows no bypass.
-- A pull request that changes what the owner reviews himself (for one, `.github/`) waits for him; say so.
+- A pull request that changes what the owner reviews himself (for one, `.github/`) waits for him; say so. The page of `repo-rules` names those paths and who reviews them.
 - When the command is refused to you (by the session's guard, or by GitHub), do not go round it: say in the pull
   request that auto-merge is off, and go on.
 

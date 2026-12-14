@@ -514,7 +514,7 @@ class TheStart(Home):
         web = self.folder("web")
         self.user({"version": 3, "agents": {"work": {}}, "projects": {"web": {"folder": web}}})
         self.assertEqual(self.start("web", "--agent", "nope"), 2)
-        self.assertIn("agent: nope: no such agent; there are cutter, design, dev, dev-haiku, qa, spec, system, toolsmith, "
+        self.assertIn("agent: nope: no such agent; there are design, dev, dev-haiku, orchestrator, qa, spec, system, toolsmith, "
                       "trader, tutor, work, worker-dev, worker-review", self.io.err.getvalue())
         self.assertEqual(self.calls("tmux"), [])
 
@@ -546,7 +546,7 @@ class TheStart(Home):
     def test_an_agent_there_is_not_writes_no_file(self):
         self.folder("web")
         self.assertEqual(self.start("web", "--agent", "nope"), 2)
-        self.assertIn("agent: nope: no such agent; there are cutter, design, dev, dev-haiku, qa", self.io.err.getvalue())
+        self.assertIn("agent: nope: no such agent; there are design, dev, dev-haiku, orchestrator, qa", self.io.err.getvalue())
         self.assertEqual(self.files(), [])
 
     def test_a_plugin_there_is_not(self):

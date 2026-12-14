@@ -13,7 +13,7 @@ from test_sessions import FakeIo, plan_flag
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BUILD = os.path.join(ROOT, "content", "build")
 CONTENT = os.path.join(ROOT, "content")
-ROLES = ("design", "dev", "qa", "spec", "toolsmith", "tutor")
+ROLES = ("design", "dev", "orchestrator", "qa", "spec", "toolsmith", "tutor")
 
 
 def read(*path):
@@ -62,7 +62,7 @@ class TheBuild(unittest.TestCase):
 
     def test_the_list_and_the_header_of_a_built_file(self):
         self.assertEqual(json.loads(read(CONTENT, "plugins", "agent-kit", "built-agents.json")),
-                         ["design:design", "dev:dev", "qa:qa", "spec:spec", "toolsmith:toolsmith", "tutor:tutor"])
+                         ["design:design", "dev:dev", "orchestrator:orchestrator", "qa:qa", "spec:spec", "toolsmith:toolsmith", "tutor:tutor"])
         dev = read(CONTENT, "plugins", "dev", "agents", "dev.md")
         self.assertEqual(dev.split("\n")[:6], [
             "---", "name: dev", "description: The role dev of the kit, as a session; never start it as a subagent.",
@@ -115,7 +115,7 @@ class TheBuild(unittest.TestCase):
             for r in ROLES))
         self.assertEqual(snapshot(copy), before)                # the check writes nothing
         rc, out, err = self.run_build("--content", copy)
-        self.assertEqual((rc, len(out.splitlines()), err), (0, 6, ""))
+        self.assertEqual((rc, len(out.splitlines()), err), (0, 7, ""))
         self.assertIn("A new rule.", read(copy, "plugins", "dev", "agents", "dev.md"))
 
     def test_the_list_not_built_again(self):

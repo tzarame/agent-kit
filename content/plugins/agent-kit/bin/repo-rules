@@ -1,0 +1,793 @@
+#!/usr/bin/env python3
+# repo-rules - the rules of the GitHub repository of the current folder, as a page for an agent
+# (openspec/changes/repo-rules).
+#   repo-rules           the page: what follows for an agent's work here, a line each, 25 lines at most
+#   repo-rules --json    the data the page is made of, as JSON (for a program, such as the orchestrator)
+#   repo-rules --fresh   read GitHub now, whatever the age of the copy (with --json too)
+# The exit code is 0 in every case but a wrong option (2). What could not be read is said in one line on stdout,
+# in --json too.
+#
+# What is read, and how (G1, G2, G7). Python 3, the standard library only. `gh` is the only way to GitHub, and it
+# only reads: `gh api PATH`, with no method but GET, no -f, -F, --field, --raw-field nor --input, and no --jq nor
+# --template (the answer is parsed here). `git` gives the URL of the remote `origin` of the current folder and the
+# files of the default branch by `git show origin/BRANCH:PATH` and `git ls-tree origin/BRANCH` (never the working
+# tree: a branch's edit of CODEOWNERS is not yet a rule). The calls of `gh`:
+#   repos/O/R                          the default branch, the merge methods, auto-merge, the token's permissions
+#   repos/O/R/rules/branches/BRANCH    every rule in force on the default branch
+#   repos/O/R/branches/BRANCH/protection  the classic protection: 404 is "not protected", 403 is "not readable"
+#   repos/O/R/rulesets?includes_parents=true  the rulesets of the repository and its organisation: 404 is none
+#   repos/O/R/rulesets/ID              each ruleset whose target is tag (the rules on tags)
+#
+# The data (--json, and the copy): one object with exactly these keys.
+#   repo            "OWNER/REPO"
+#   default_branch  "main"
+#   settings        {"allow_merge_commit", "allow_squash_merge", "allow_rebase_merge", "allow_auto_merge"}: booleans
+#   permissions     the token's rights as repos/O/R gives them ({"admin": bool, "maintain": bool, "push": bool, ...})
+#   rules           the list rules/branches gives, as it gives it
+#   protection      the object of the classic protection, or null when the branch is not protected or not readable
+#   tag_rules       the list of the rulesets on tags as rulesets/ID gives them, or null when not readable
+#   codeowners      {"path": ".github/CODEOWNERS", "entries": [{"pattern": ".github/**", "owners": ["@acme/ops"]}]}
+#                   from the first of CODEOWNERS_PLACES on the default branch, or null
+#   workflows       [{"file": ".github/workflows/tests.yml", "name": "tests", "on": ["pull_request", "push"]}]
+#   forms           {"pull_request": [paths of the pull request templates], "issue": [paths of the issue forms]}
+#   contributing    the path of CONTRIBUTING.md on the default branch, or null
+#   git             git's own rules, read from origin/BRANCH (never the working tree):
+#                   {"pre_commit": ["black"], "husky": ["pre-commit"], "lefthook": "lefthook.yml" or null,
+#                    "hooks_path": ".githooks" or null, "commitlint": "commitlint.config.js" or null,
+#                    "gitmessage": bool, "lfs": ["*.psd"], "signing_key": bool}
+#                   hooks_path and signing_key are the clone's core.hooksPath and user.signingkey, read at every
+#                   run (clone_facts) and never kept in the copy; null when git did not answer in time
+#   not_read        the parts that GitHub refused, by name: "settings", "rules", "protection", "tags"; "files" when
+#                   the files of origin/BRANCH are not there or git did not answer in time
+# Nothing else: no token, no header, no address of the token (G7).
+#
+# The copy (G4): ~/.cache/agent-kit/repo-rules/OWNER_REPO.json, the data above. Its age is the age of the file
+# (its mtime). With no option or --json: a copy younger than DAY is used and `gh` is not called; an older copy, or
+# none, is read again, every call of `gh` and of `git` together held to LIMIT seconds; when that read fails, the old
+# copy is used with its age, or, with no copy, one line says the rules were not read and that `repo-rules --fresh`
+# reads them. --fresh reads GitHub whatever the copy's age, and writes the copy anew, unless "files" is not read.
+# The limit: LIMIT seconds, or the number of seconds in the environment variable REPO_RULES_LIMIT (a test sets it
+# to 1 so it does not wait 8 real seconds; the hook of the session uses the same).
+#
+# The functions each test class of tests/test_repo_rules.py exercises. A fill writes these bodies (each is
+# `raise NotImplementedError` in the frame) and changes no signature; `main`, `limit` and the classes are the frame's.
+#   Reading:  repo_of, find_repo, gh_api, run_git, read_in_time, git_show, git_files, git_config, read_codeowners,
+#             read_workflows, read_forms, read_git, read_all, clone_facts, get (here a read of GitHub each time;
+#             TheCopy adds the copy)
+#   ThePage:  page, rule_line, tag_rule_line, git_lines (page uses not_read_lines only when data["not_read"] is not
+#             empty, and age_words only when the age is not None)
+#   NotRead:  unread_line, not_read_lines, files_line (and the kinds of Unread raised by find_repo and gh_api)
+#   TheCopy:  copy_path, load_copy, save_copy, age_words, get
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+
+CACHE_DIR = os.path.join(".cache", "agent-kit", "repo-rules")   # under HOME
+DAY = 24 * 3600            # a copy younger than this is used as it is, in seconds
+LIMIT = 8.0                # all the calls of gh of one read, together, in seconds
+LIMIT_ENV = "REPO_RULES_LIMIT"
+MAX_LINES = 25             # the page's lines at most, the age's and the ALWAYS lines with them
+CODEOWNERS_PLACES = (".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS")   # GitHub's order
+GIT_HOOKS = ("pre-commit", "commit-msg", "pre-push")   # the hooks of .husky that a commit or a push runs
+COMMITLINT_PLACES = ("commitlint.config.js", "commitlint.config.cjs", "commitlint.config.mjs", "commitlint.config.ts",
+                     ".commitlintrc", ".commitlintrc.json", ".commitlintrc.yml", ".commitlintrc.yaml")
+HOOK_NAMES_MAX = 8         # the names of the checks and of the LFS paths the page says, then "and N more"
+LFS_NAMES_MAX = 6
+# G5: what GitHub does not tell a token; the page always ends with these two lines.
+ALWAYS = (
+    "Whether this token may bypass a rule is not known until tried: a bypass is the owner's to allow, "
+    "never yours to take.",
+    "Whether this token may push a workflow file (.github/workflows/) is not known until tried: if it is refused, "
+    "that change is the owner's to push.",
+)
+# G8: the kit's own default way of work, the words of its prompt and of the skill `github`: a change reaches the
+# default branch by a pull request; the pull request is merged by a merge commit; commits are not signed; the
+# history may hold merge commits; never a push by force; never a deletion of the default branch. A line of the
+# page that says the repository asks for something else ends with DIFFERS (the line on auto-merge too: mend 4).
+DIFFERS = " (differs from the kit's default)"
+
+
+class Unread(Exception):
+    """A thing that could not be read. kind is one of: "not-git" (the folder is no git repository), "no-remote"
+    (no remote origin), "not-github" (origin is not on github.com), "no-gh" (no gh on the PATH), "signed-out",
+    "offline" (GitHub did not answer: no network), "timeout" (the LIMIT ran out), "http" (GitHub answered with
+    the status `status`, such as 403 or 404), "failed" (gh exited with the code `status` and the text is neither
+    of those: not the network). detail is a short text for the line, never a token."""
+
+    def __init__(self, kind, status=None, detail=""):
+        super().__init__(kind, status, detail)
+        self.kind, self.status, self.detail = kind, status, detail
+
+
+def limit():
+    """The seconds all the calls of gh of one read may take: REPO_RULES_LIMIT when it is a positive number,
+    else LIMIT."""
+    try:
+        v = float(os.environ.get(LIMIT_ENV, ""))
+    except ValueError:
+        return LIMIT
+    return v if v > 0 else LIMIT
+
+
+# ---- Reading (task 1.1)
+
+def repo_of(url):
+    """("OWNER", "REPO") of a remote URL on github.com, in its https form (with or without user:pass@ and .git)
+    and its ssh forms (git@github.com:O/R.git, ssh://git@github.com/O/R.git); None for any other URL."""
+    m = re.match(r"^(?:https://(?:[^@/]+@)?|ssh://(?:git@)?|git@)github\.com(?::\d+)?[:/]([^/\s]+)/([^/\s]+?)"
+                 r"(?:\.git)?/?$", url.strip())
+    return (m.group(1), m.group(2)) if m else None
+
+
+def find_repo():
+    """("OWNER", "REPO") of the current folder's remote origin. Raises Unread("not-git"), Unread("no-remote") or
+    Unread("not-github")."""
+    try:
+        inside = subprocess.run(["git", "rev-parse", "--is-inside-work-tree"], capture_output=True, text=True,
+                                timeout=limit())
+    except (FileNotFoundError, subprocess.TimeoutExpired):   # a git that does not answer is no git for this run
+        raise Unread("not-git")
+    if inside.returncode != 0 or inside.stdout.strip() != "true":
+        raise Unread("not-git")
+    try:
+        remote = subprocess.run(["git", "remote", "get-url", "origin"], capture_output=True, text=True,
+                                timeout=limit())
+    except subprocess.TimeoutExpired:
+        raise Unread("no-remote")
+    if remote.returncode != 0:
+        raise Unread("no-remote")
+    repo = repo_of(remote.stdout)
+    if repo is None:
+        raise Unread("not-github")
+    return repo
+
+
+def gh_api(path, deadline):
+    """The parsed JSON of `gh api PATH` (a GET), given no later than deadline (a time.monotonic() value).
+    Raises Unread: "no-gh", "signed-out", "offline", "timeout", or "http" with the status GitHub gave."""
+    left = deadline - time.monotonic()
+    if left <= 0:
+        raise Unread("timeout")
+    try:
+        r = subprocess.run(["gh", "api", path], capture_output=True, text=True, timeout=left,
+                           stdin=subprocess.DEVNULL)
+    except FileNotFoundError:
+        raise Unread("no-gh")
+    except subprocess.TimeoutExpired:
+        raise Unread("timeout")
+    if r.returncode != 0:
+        m = re.search(r"HTTP (\d{3})", r.stderr)
+        if m:
+            raise Unread("http", status=int(m.group(1)))
+        if r.returncode == 4 or "auth login" in r.stderr:
+            raise Unread("signed-out")
+        if re.search(r"error connecting|internet connection|no such host|dial tcp|network", r.stderr):
+            raise Unread("offline")
+        raise Unread("failed", status=r.returncode)
+    try:
+        return json.loads(r.stdout)
+    except ValueError:
+        raise Unread("offline", detail="GitHub's answer was not JSON")
+
+
+def run_git(args, deadline):
+    """The completed `git ARGS` (its text), given no later than DEADLINE (a time.monotonic() value, 0.1 second at
+    least). Raises Unread("timeout") when the time runs out."""
+    left = deadline - time.monotonic()
+    if left <= 0:              # the time is out: git is not called at all
+        raise Unread("timeout")
+    try:
+        return subprocess.run(["git"] + args, capture_output=True, encoding="utf-8", errors="replace",
+                              timeout=max(0.1, left))
+    except subprocess.TimeoutExpired:
+        raise Unread("timeout")
+
+
+def read_in_time(fn, default, not_read, deadline, *args):
+    """fn(*args, deadline), a read of git: when git runs out of the time, its answer is not there (DEFAULT) and
+    "files" is named in not_read, once."""
+    try:
+        return fn(*args, deadline)
+    except Unread as e:
+        if e.kind != "timeout":
+            raise
+        if "files" not in not_read:
+            not_read.append("files")
+        return default
+
+
+def git_show(branch, path, deadline):
+    """The text of the file PATH on origin/BRANCH, or None when it is not there."""
+    r = run_git(["show", "origin/%s:%s" % (branch, path)], deadline)
+    return r.stdout if r.returncode == 0 else None
+
+
+def git_files(branch, folder, deadline):
+    """The paths of the files under the folder FOLDER (such as ".github/workflows") on origin/BRANCH, sorted;
+    [] when there is none."""
+    args = ["ls-tree", "-r", "--name-only", "origin/%s" % branch]
+    if folder:
+        args += ["--", folder]
+    r = run_git(args, deadline)
+    if r.returncode != 0:
+        return []
+    return sorted(x for x in r.stdout.splitlines() if x)
+
+
+def ref_exists(branch, deadline):
+    """True when origin/BRANCH is in the clone."""
+    return run_git(["rev-parse", "--verify", "--quiet", "origin/%s" % branch], deadline).returncode == 0
+
+
+def read_codeowners(branch, deadline):
+    """The key codeowners of the data (see the header) from origin/BRANCH, or None."""
+    for place in CODEOWNERS_PLACES:
+        text = git_show(branch, place, deadline)
+        if text is None:
+            continue
+        entries = []
+        for line in text.splitlines():
+            t = line.strip()
+            if not t or t.startswith("#"):
+                continue
+            parts = t.split()
+            entries.append({"pattern": parts[0], "owners": parts[1:]})
+        return {"path": place, "entries": entries}
+    return None
+
+
+def read_workflows(branch, deadline):
+    """The key workflows of the data: each .yml and .yaml file of .github/workflows on origin/BRANCH with its name
+    (the file's name when it has none) and the events of its `on:`."""
+    def scalar(v):
+        return v.split(" #")[0].strip().strip("'\"")
+
+    def top(text):
+        # the top-level keys of a YAML text: key -> (the value after its colon, the indented lines under it)
+        keys, key = {}, None
+        for line in text.splitlines():
+            if not line.strip() or line.lstrip().startswith("#"):
+                continue
+            if line[0].isspace():
+                if key is not None:
+                    keys[key][1].append(line.rstrip())
+            else:
+                k, _, v = line.partition(":")
+                key = scalar(k)
+                keys[key] = (v.strip(), [])
+        return keys
+
+    def events(inline, block):
+        if inline.startswith("["):
+            return [scalar(x) for x in inline.strip("[]").split(",") if scalar(x)]
+        if inline:
+            return [scalar(inline)]
+        if not block:
+            return []
+        base = min(len(x) - len(x.lstrip()) for x in block)
+        out = []
+        for x in block:
+            t = x.strip()
+            if len(x) - len(x.lstrip()) != base:
+                continue
+            if t.startswith("- "):
+                out.append(scalar(t[2:]))
+            elif ":" in t:
+                out.append(scalar(t.split(":", 1)[0]))
+        return out
+
+    flows = []
+    for f in git_files(branch, ".github/workflows", deadline):
+        if not f.endswith((".yml", ".yaml")):
+            continue
+        keys = top(git_show(branch, f, deadline) or "")
+        name = scalar(keys["name"][0]) if "name" in keys and keys["name"][0] else f.rsplit("/", 1)[-1]
+        on = events(*keys["on"]) if "on" in keys else []
+        flows.append({"file": f, "name": name, "on": on})
+    return flows
+
+
+def read_forms(branch, deadline):
+    """The key forms of the data, from origin/BRANCH."""
+    files = git_files(branch, "", deadline)
+    pull_request = [f for f in files if re.search(r"(^|/)pull_request_template(\.md|/[^/]+\.md)$", f, re.I)]
+    issue = [f for f in files if re.search(r"(^|/)issue_template(\.md|/[^/]+\.(yml|yaml|md))$", f, re.I)]
+    return {"pull_request": pull_request, "issue": issue}
+
+
+def git_config(name, deadline):
+    """The value of the clone's git config NAME (git config --get), or None when it is not set or empty."""
+    r = run_git(["config", "--get", name], deadline)
+    return (r.stdout.strip() or None) if r.returncode == 0 else None
+
+
+def read_git(branch, deadline):
+    """The key git of the data (see the header): the hooks, the commit message's form, the commitlint file and the
+    LFS patterns of origin/BRANCH. A file that is not there, or not as expected, is None, false or an empty list.
+    The clone's own two facts are not here: clone_facts reads them."""
+    pre_commit = []
+    for m in re.finditer(r"^[ \t]*(?:-[ \t]*)?id:[ \t]*[\"']?([\w.-]+)",
+                         git_show(branch, ".pre-commit-config.yaml", deadline) or "", re.M):
+        if m.group(1) not in pre_commit:
+            pre_commit.append(m.group(1))
+    folder = set(git_files(branch, ".husky", deadline))
+    lfs = []
+    for line in (git_show(branch, ".gitattributes", deadline) or "").splitlines():
+        parts = line.split()
+        if parts and not parts[0].startswith("#") and "filter=lfs" in parts[1:]:
+            lfs.append(parts[0])
+    return {
+        "pre_commit": pre_commit,
+        "husky": [h for h in GIT_HOOKS if ".husky/%s" % h in folder],
+        "lefthook": next((f for f in ("lefthook.yml", "lefthook.yaml")
+                          if git_show(branch, f, deadline) is not None), None),
+        "commitlint": next((f for f in COMMITLINT_PLACES if git_show(branch, f, deadline) is not None), None),
+        "gitmessage": git_show(branch, ".gitmessage", deadline) is not None,
+        "lfs": lfs,
+    }
+
+
+def signing_key_set(deadline):
+    """True when the clone has a user.signingkey."""
+    return git_config("user.signingkey", deadline) is not None
+
+
+def contributing_of(branch, deadline):
+    """The path of CONTRIBUTING.md on origin/BRANCH (in the places of GitHub), or None."""
+    for place in ("CONTRIBUTING.md", ".github/CONTRIBUTING.md", "docs/CONTRIBUTING.md"):
+        if git_show(branch, place, deadline) is not None:
+            return place
+    return None
+
+
+def clone_facts(data, deadline):
+    """Sets data's git facts of the clone itself, read now: git["hooks_path"] (core.hooksPath) and
+    git["signing_key"] (user.signingkey), which are never kept in the copy, whatever an older copy holds. A git
+    that runs out of the time gives None, and "files" is named in not_read."""
+    git = data.get("git")
+    if not isinstance(git, dict):
+        git = data["git"] = {}
+    not_read = data.get("not_read") or []
+    data["not_read"] = not_read
+    git["hooks_path"] = read_in_time(git_config, None, not_read, deadline, "core.hooksPath")
+    git["signing_key"] = read_in_time(signing_key_set, None, not_read, deadline)
+
+
+def read_tag_rules(api, deadline, not_read):
+    """The key tag_rules of the data (see the header) of the repository API: each ruleset on tags that is not
+    disabled, as rulesets/ID gives it. A 404 of the list is no ruleset ([]). Any other refusal is named "tags" in
+    not_read and gives None."""
+    try:
+        listing = gh_api(api + "/rulesets?includes_parents=true", deadline)
+    except Unread as e:
+        if e.kind != "http":
+            raise
+        if e.status == 404:
+            return []
+        not_read.append("tags")
+        return None
+    out = []
+    for rs in listing:
+        if rs.get("target") != "tag" or rs.get("enforcement") == "disabled":
+            continue
+        try:
+            out.append(gh_api(api + "/rulesets/%s" % rs.get("id"), deadline))
+        except Unread as e:
+            if e.kind != "http":
+                raise
+            not_read.append("tags")
+            return None
+    return out
+
+
+def read_all(owner, repo, deadline):
+    """The data (see the header) of OWNER/REPO, read now. A part GitHub refuses (an "http" Unread but a 404 of the
+    protection) is named in not_read and the rest is read. Raises Unread when nothing could be read ("no-gh",
+    "signed-out", "offline", "timeout")."""
+    api = "repos/%s/%s" % (owner, repo)
+    info = gh_api(api, deadline)   # without the repository's answer the default branch is not known: raised
+    branch = info.get("default_branch", "main")
+    not_read = []
+    # the files are read from origin/BRANCH as the clone has it: without that ref they are not read (no fetch here)
+    if not read_in_time(ref_exists, False, not_read, deadline, branch) and "files" not in not_read:
+        not_read.append("files")
+
+    def part(path, name, missing=()):
+        try:
+            return gh_api(path, deadline)
+        except Unread as e:
+            if e.kind != "http":
+                raise
+            if e.status not in missing and name not in not_read:
+                not_read.append(name)
+            return None
+
+    rules = part(api + "/rules/branches/" + branch, "rules")
+    protection = part(api + "/branches/" + branch + "/protection", "protection", missing=(404,))
+    settings = {k: info.get(k) for k in ("allow_merge_commit", "allow_squash_merge", "allow_rebase_merge",
+                                         "allow_auto_merge")}
+    tag_rules = read_tag_rules(api, deadline, not_read)
+    return {"repo": "%s/%s" % (owner, repo), "default_branch": branch, "settings": settings,
+            "permissions": info.get("permissions"), "rules": rules, "protection": protection,
+            "tag_rules": tag_rules,
+            "codeowners": read_in_time(read_codeowners, None, not_read, deadline, branch),
+            "workflows": read_in_time(read_workflows, [], not_read, deadline, branch),
+            "forms": read_in_time(read_forms, {"pull_request": [], "issue": []}, not_read, deadline, branch),
+            "contributing": read_in_time(contributing_of, None, not_read, deadline, branch),
+            "git": read_in_time(read_git, None, not_read, deadline, branch), "not_read": not_read}
+
+
+# ---- The page (task 1.2)
+
+def rule_line(rule, data):
+    """The line of the page for one rule of rules/branches: what follows for the agent, in plain English. A type
+    the kit does not know gives its type's name and that its meaning is not known to the kit."""
+    p = rule.get("parameters") or {}
+    t = rule.get("type", "")
+
+    def plural(n, word):
+        return "%d %s%s" % (n, word, "" if n == 1 else "s")
+
+    if t == "pull_request":
+        line = "A change reaches %s only by a pull request" % data["default_branch"]
+        n = p.get("required_approving_review_count", 0)
+        line += ", with %s" % plural(n, "approval") if n else ""
+        for r in p.get("required_reviewers") or []:
+            who = r.get("reviewer", {})
+            paths = r.get("file_patterns") or []
+            where = "a change under %s" % ", ".join(paths) if paths else "any change"
+            line += ("; %s needs %s from %s %s" % (
+                where, plural(r.get("minimum_approvals", 1), "approval"),
+                "team" if who.get("type") == "Team" else "user", who.get("id")))
+        return line + ", and no one approves their own pull request." if (
+            n or p.get("required_reviewers")) else line + "."
+    if t == "required_status_checks":
+        names = [c.get("context", "") for c in p.get("required_status_checks") or []]
+        return "These checks must pass before a change merges: %s." % ", ".join(names) if names else ""
+    if t == "deletion":
+        return "The branch cannot be deleted."
+    if t == "non_fast_forward":
+        return "Nobody may force-push to the branch."
+    if t == "creation":
+        return "The branch cannot be created by a push: it must already exist."
+    if t == "update":
+        return "Nobody may update the branch directly, without a pull request."
+    if t == "required_linear_history":
+        return "The branch requires a linear history: no merge commits." + DIFFERS
+    if t == "required_signatures":
+        no_key = (data.get("git") or {}).get("signing_key") is False   # None: not read, so nothing is said
+        return "Every commit must be signed.%s" % (" This clone has no signing key set." if no_key else "") + DIFFERS
+    if t == "merge_queue":
+        return "Changes enter the branch through a merge queue, merged by %s." % p.get("merge_method", "")
+    if t == "required_deployments":
+        envs = p.get("required_deployment_environments") or []
+        return "These environments must deploy successfully before a change merges: %s." % ", ".join(envs) \
+            if envs else ""
+    if t in ("commit_message_pattern", "commit_author_email_pattern", "committer_email_pattern",
+             "branch_name_pattern"):
+        what = {"commit_message_pattern": "The commit message", "commit_author_email_pattern":
+                "The commit author's email", "committer_email_pattern": "The committer's email",
+                "branch_name_pattern": "The branch name"}[t]
+        ops = {"starts_with": "start with", "ends_with": "end with", "contains": "contain", "regex": "match regex"}
+        neg = "must not " if p.get("negate") else "must "
+        return "%s %s%s \"%s\"." % (what, neg, ops.get(p.get("operator", ""), p.get("operator", "")),
+                                    p.get("pattern", ""))
+    if t == "tag_name_pattern":
+        ops = {"starts_with": "start with", "ends_with": "end with", "contains": "contain",
+               "regex": "match the pattern"}
+        return "A tag is named so: %s%s %s." % ("not " if p.get("negate") else "",
+                                               ops.get(p.get("operator", ""), p.get("operator", "")),
+                                               p.get("pattern", ""))
+    if t == "file_path_restriction":
+        paths = p.get("restricted_file_paths") or []
+        return "Changes to these paths are refused: %s." % ", ".join(paths) if paths else ""
+    if t == "max_file_path_length":
+        return "File paths longer than %s characters are refused." % p.get("max_file_path_length", "")
+    if t == "file_extension_restriction":
+        ends = p.get("restricted_file_extensions") or []
+        return "Files with these extensions are refused: %s." % ", ".join(ends) if ends else ""
+    if t == "max_file_size":
+        return "Files larger than %s MB are refused." % p.get("max_file_size", "")
+    if t == "workflows":
+        names = [w.get("path", "") for w in p.get("workflows") or []]
+        return "These workflows must run and pass: %s." % ", ".join(names) if names else ""
+    if t == "code_scanning":
+        tools = [x.get("tool", "") for x in p.get("code_scanning_tools") or []]
+        if not tools:
+            return ""
+        return "Code scanning must pass (%s): no alert of %s or higher." % (
+            ", ".join(tools), ", ".join(sorted({x.get("security_alerts_threshold", "")
+                                                for x in p.get("code_scanning_tools") or []})) or "any level")
+    if t == "copilot_code_review":
+        return "Copilot reviews each change%s." % (" on each push" if p.get("review_on_push") else "")
+    return "A rule of the type %s: its meaning is not known to the kit; read it on GitHub." % (t or "unnamed")
+
+
+def tag_rule_line(rule):
+    """The line of the page for one rule of a ruleset on tags, in plain English. A type the kit does not know gives
+    its type's name and that its meaning is not known to the kit."""
+    t = rule.get("type", "")
+    if t == "creation":
+        return "A new tag is restricted: a push cannot create it."
+    if t == "deletion":
+        return "A tag cannot be deleted."
+    if t == "update":
+        return "A tag cannot be moved to another commit."
+    if t == "non_fast_forward":
+        return "A tag cannot be moved by a force-push."
+    return "A rule on tags of the type %s: its meaning is not known to the kit; read it on GitHub." % (t or "unnamed")
+
+
+def git_lines(git):
+    """The lines of the page for the key git of the data (read_git): the hooks a commit runs, the hooks of a clone,
+    the form of the commit message, the files through Git LFS. A fact that is not there gives no line."""
+    def names(items, most):
+        if len(items) <= most:
+            return ", ".join(items)
+        return ", ".join(items[:most] + ["and %d more" % (len(items) - most)])
+
+    git = git or {}
+    out = []
+    if git.get("pre_commit"):
+        out.append("A commit runs these checks (pre-commit): %s. Do not pass them by with --no-verify."
+                   % names(git["pre_commit"], HOOK_NAMES_MAX))
+    if git.get("husky"):
+        out.append("A commit runs the hooks of .husky: %s. Do not pass them by with --no-verify."
+                   % ", ".join(git["husky"]))
+    if git.get("lefthook"):
+        out.append("A commit runs the hooks of %s. Do not pass them by with --no-verify." % git["lefthook"])
+    if git.get("hooks_path"):
+        out.append("This clone runs the hooks of %s on a commit and a push." % git["hooks_path"])
+    if git.get("commitlint"):
+        out.append("A commit's message is checked by commitlint (%s): read it before the first commit."
+                   % git["commitlint"])
+    if git.get("gitmessage"):
+        out.append("A commit's message follows the form in .gitmessage.")
+    if git.get("lfs"):
+        out.append("These files go through Git LFS: %s." % names(git["lfs"], LFS_NAMES_MAX))
+    return out
+
+
+def page(data, age):
+    """The lines of the page for DATA, MAX_LINES at most: the rules as conclusions (rule_line), the merge methods
+    and auto-merge, the paths that wait for a team (codeowners with a review of code owners), the workflows, the
+    forms, CONTRIBUTING.md, git's own rules (git_lines), one line when there is no rule and no required check, the
+    bypass the token's rights allow named as the owner's to allow (G6), then ALWAYS. AGE is None when DATA was just
+    read, else the copy's age in seconds, said in a line (age_words)."""
+    head = []
+    if age is not None:
+        head.append("The rules were read %s ago; `repo-rules --fresh` reads them now." % age_words(age))
+    if data.get("not_read"):
+        head.extend(not_read_lines(data))
+
+    # kept first when the page is cut: the pull request, the bypass (G6), then the required checks
+    first = []
+    body = []
+    rules = data.get("rules")
+    if rules is not None:
+        first.extend(rule_line(r, data) for r in rules if r.get("type") == "pull_request")
+    rights = [r for r in ("admin", "maintain") if (data.get("permissions") or {}).get(r)]
+    if rights:   # before the checks: a repository may have more checks than the page has lines
+        first.append("This token has %s rights and may pass a rule by a bypass: that is the owner's to allow."
+                     % " and ".join(rights))
+    if rules is not None:
+        first.extend(rule_line(r, data) for r in rules if r.get("type") == "required_status_checks")
+        body.extend(rule_line(r, data) for r in rules
+                    if r.get("type") not in ("pull_request", "required_status_checks"))
+        if not rules:
+            body.append("There is no rule and no required check on %s." % data["default_branch"])
+        branch = data["default_branch"]
+        if not any(r.get("type") == "pull_request" for r in rules):   # G8: the kit works by a pull request
+            if (data.get("permissions") or {}).get("push"):
+                body.append("A push to %s is allowed here; the kit still works by a branch and a pull request "
+                            "unless the owner says otherwise.%s" % (branch, DIFFERS))
+        if not any(r.get("type") == "non_fast_forward" for r in rules):
+            body.append("No rule forbids a push by force here; do not push by force without the owner's word.")
+    for ruleset in data.get("tag_rules") or []:
+        body.extend(tag_rule_line(r) for r in ruleset.get("rules") or [])
+    body.extend(git_lines(data.get("git")))   # after the required checks, before the merge methods
+
+    s = data.get("settings") or {}
+    methods = [name for key, name in (("allow_merge_commit", "merge commit"), ("allow_squash_merge", "squash"),
+                                      ("allow_rebase_merge", "rebase")) if s.get(key)]
+    if methods == ["squash"] or methods == ["rebase"]:   # G8: the one way, marked as differing
+        body.append("Merge by %s: it is the only way this repository allows.%s" % (methods[0], DIFFERS))
+    elif methods and not s.get("allow_merge_commit") and len(methods) == 2:
+        body.append("A merge commit is not allowed: merge by squash or rebase.%s" % DIFFERS)
+    elif methods:
+        body.append("Merge methods allowed: %s%s." % (", ".join(methods), " only" if len(methods) == 1 else ""))
+    else:
+        body.append("No merge method is allowed.")
+    body.append("Auto-merge is %s." % ("allowed" if s.get("allow_auto_merge") else "not allowed"))
+
+    codeowners = data.get("codeowners")
+    code_owners_review = any((r.get("parameters") or {}).get("require_code_owner_review")
+                             for r in rules or [] if r.get("type") == "pull_request")
+    # the paths a required reviewer already gives a line for (mend 5): their CODEOWNERS entry gives none
+    reviewers = [rv for r in rules or [] if r.get("type") == "pull_request"
+                 for rv in (r.get("parameters") or {}).get("required_reviewers") or []]
+    reviewed = {path.strip("/") for rv in reviewers for path in rv.get("file_patterns") or []}
+    if any(not rv.get("file_patterns") for rv in reviewers):   # a reviewer of any change: no entry adds a line
+        codeowners = None
+    if codeowners and code_owners_review:
+        for e in codeowners.get("entries") or []:
+            # an entry with no owner takes the requirement away in CODEOWNERS: no line (mend 6)
+            if not e.get("owners") or (e.get("pattern") or "").strip("/") in reviewed:
+                continue
+            body.append("Changes under %s need an approval from %s, and no one approves their own pull request."
+                        % (e.get("pattern", ""), ", ".join(e.get("owners") or [])))
+
+    for f in data.get("workflows") or []:
+        body.append("Workflow %s runs on %s." % (f.get("name", ""), ", ".join(f.get("on") or []) or "no event"))
+
+    forms = data.get("forms") or {}
+    for f in forms.get("pull_request") or []:
+        body.append("Fill in the pull request template: %s." % f)
+    for f in forms.get("issue") or []:
+        body.append("Use the issue form: %s." % f)
+    if data.get("contributing"):
+        body.append("Read %s before a change." % data["contributing"])
+
+    # a line said twice is said once; when the page is cut, the line before the ALWAYS lines says how many are left
+    room = MAX_LINES - len(ALWAYS)
+    lines = list(dict.fromkeys(x for x in head + first + body if x))   # "" is a rule with nothing to say
+    if len(lines) > room:
+        kept = room - 1
+        lines = lines[:kept] + ["%d more lines: repo-rules --json" % (len(lines) - kept)]
+    return lines + list(ALWAYS)
+
+
+# ---- What could not be read (task 1.3)
+
+def unread_line(err):
+    """The one line printed for an Unread that stopped the whole read, in plain English. For "offline" and
+    "timeout" it says the rules were not read and names `repo-rules --fresh`."""
+    if err.kind == "not-git":
+        return "This folder is no git repository, so the rules of its GitHub repository are not read."
+    if err.kind == "no-remote":
+        return "This repository has no remote origin, so its rules on GitHub are not read."
+    if err.kind == "not-github":
+        return "The remote origin is not on GitHub, so its rules are not read."
+    if err.kind == "no-gh":
+        return "The gh command is not on the PATH, so the rules on GitHub are not read."
+    if err.kind == "signed-out":
+        return "gh is not signed in to GitHub, so the rules are not read: run gh auth login."
+    if err.kind == "timeout":
+        return "GitHub did not answer in time, so the rules were not read; `repo-rules --fresh` reads them."
+    if err.kind == "http":
+        return "GitHub refused the read with status %s, so the rules were not read." % err.status
+    if err.kind == "failed":
+        return "gh failed (exit %s): repo-rules --fresh tries again." % err.status
+    return "GitHub did not answer (no network), so the rules were not read; `repo-rules --fresh` reads them."
+
+
+def files_line(branch):
+    """The line for "files" in not_read: the clone has origin/BRANCH (git did not answer in time), or it has not
+    (the files cannot be read until git fetch origin)."""
+    try:
+        there = subprocess.run(["git", "rev-parse", "--verify", "--quiet", "origin/%s" % branch],
+                               capture_output=True, timeout=2).returncode == 0
+    except subprocess.TimeoutExpired:
+        there = True
+    if there:
+        return "The files of the default branch were not read in time: repo-rules --fresh reads them."
+    return "The files of the default branch could not be read: this clone has no origin/%s (git fetch origin)." % branch
+
+
+def not_read_lines(data):
+    """A line for each part of data["not_read"], such as that the branch protection could not be read."""
+    said = {
+        "rules": "The rules of the default branch could not be read: the token has no right to read them.",
+        "protection": "The branch protection could not be read: the token has no right to read it.",
+        "tags": "The rules on tags could not be read: the token has no right to read them.",
+    }
+    return [files_line(data["default_branch"]) if name == "files" else said.get(name, "%s could not be read." % name)
+            for name in data["not_read"]]
+
+
+# ---- The copy (task 2.1)
+
+def copy_path(owner, repo):
+    """The path of the copy of OWNER/REPO: ~/.cache/agent-kit/repo-rules/OWNER_REPO.json under HOME."""
+    return os.path.join(os.path.expanduser("~"), CACHE_DIR, "%s_%s.json" % (owner, repo))
+
+
+def load_copy(path):
+    """(data, age in seconds) of the copy at PATH, or None when there is none, it cannot be read, or it is not
+    an object (a list, a text: no copy)."""
+    try:
+        age = time.time() - os.path.getmtime(path)
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    return data, age
+
+
+def save_copy(path, data):
+    """Writes DATA as the copy at PATH, whole or not at all (a new file, then a rename), without the git facts of
+    the clone (clone_facts reads them at every run). Returns None."""
+    folder = os.path.dirname(path)
+    os.makedirs(folder, exist_ok=True)
+    git = data.get("git") or {}
+    kept = dict(data, git={k: v for k, v in git.items() if k not in ("hooks_path", "signing_key")})
+    fd, tmp = tempfile.mkstemp(dir=folder, prefix=".tmp-", suffix=".json")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(kept, f, indent=1, sort_keys=True)
+        os.replace(tmp, path)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        raise
+
+
+def age_words(seconds):
+    """The age in words for the page, such as "1 hour" or "3 days"."""
+    def plural(n, word):
+        return "%d %s%s" % (n, word, "" if n == 1 else "s")
+
+    if seconds >= DAY:
+        return plural(int(seconds // DAY), "day")
+    if seconds >= 3600:
+        return plural(int(seconds // 3600), "hour")
+    if seconds >= 60:
+        return plural(int(seconds // 60), "minute")
+    return plural(int(seconds), "second")
+
+
+def get(owner, repo, fresh):
+    """(data, age) for OWNER/REPO: from a copy younger than DAY (age its seconds), unless FRESH; else read now
+    within limit() (age None) and the copy written; when that read fails, the old copy and its age. Raises the
+    Unread of the read when there is no copy."""
+    path = copy_path(owner, repo)
+    old = load_copy(path)
+    deadline = time.monotonic() + limit()   # every call of gh and of git of this read, together
+    if old is not None and not fresh and old[1] < DAY:
+        clone_facts(old[0], deadline)
+        return old
+    try:
+        data = read_all(owner, repo, deadline)
+    except Unread:
+        if old is not None:
+            clone_facts(old[0], deadline)
+            return old
+        raise
+    clone_facts(data, deadline)
+    if "files" in data["not_read"]:
+        return data, None   # a read without the files is not kept: the next run reads them
+    try:
+        save_copy(path, data)
+    except OSError:
+        pass   # the page is still right without the copy: the next run reads GitHub again
+    return data, None
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="repo-rules", description="The rules of the GitHub repository of the current "
+                                 "folder, as a page for an agent: how a change reaches the default branch here.")
+    ap.add_argument("--json", action="store_true", help="print the data the page is made of, as JSON")
+    ap.add_argument("--fresh", action="store_true", help="read GitHub now, whatever the age of the copy")
+    args = ap.parse_args(argv)
+    try:
+        owner, repo = find_repo()
+        data, age = get(owner, repo, args.fresh)
+    except Unread as e:
+        print(unread_line(e))
+        return 0
+    if args.json:
+        print(json.dumps(data, indent=1, sort_keys=True))
+    else:
+        print("\n".join(page(data, age)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

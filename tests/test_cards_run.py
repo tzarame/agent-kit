@@ -54,7 +54,10 @@ class TheCard(unittest.TestCase):
         self.assertEqual(run.choose(["card:fill", "model:haiku"], False), ("worker-dev", "haiku"))
         self.assertEqual(run.choose(["card:work", "model:sonnet", "worker:worker-docs"], False),
                          ("worker-docs", "sonnet"))
-        self.assertEqual(run.choose(["card:cut", "model:opus"], False), ("cutter", "opus"))
+        # a card `card:cut` starts no worker, for a try or for a review: the orchestrator cuts it (W18)
+        for review in (False, True):
+            with self.assertRaises(run.Stop):
+                run.choose(["card:cut", "model:opus"], review)
         self.assertEqual(run.choose(["card:work", "model:opus"], True), ("worker-review", "haiku"))
         # the first review is on Haiku whatever the card's model, so it needs no model's label
         self.assertEqual(run.choose(["card:fill"], True), ("worker-review", "haiku"))
@@ -106,11 +109,11 @@ class TheCard(unittest.TestCase):
             self.assertEqual(run.the_page(Shown(128), own), "this checkout's page")
             self.assertEqual(run.the_page(Shown(0, "the base's page"), own), "the base's page")
 
-    def test_a_cutter_gets_the_card_without_the_worker_s_page(self):
-        card = {"title": "T", "body": "the body", "labels": [], "comments": []}
-        text = run.message("o/r", 7, card, "card/7-t", "main", "the page", "cutter")
-        self.assertNotIn("the page", text)
-        self.assertIn("the body", text)
+    def test_a_cut_card_is_refused_with_one_line(self):
+        with self.assertRaises(run.Stop) as cm:
+            run.choose(["card:cut", "model:opus"], False)
+        self.assertIn("orchestrator cuts", str(cm.exception))
+        self.assertNotIn("\n", str(cm.exception))
 
 
 class TheCount(unittest.TestCase):
@@ -151,8 +154,7 @@ class TheKeys(unittest.TestCase):
 class TheRoles(unittest.TestCase):
     """the workers' profiles: W14"""
     def test_each_worker_compacts_at_100k_and_asks_nothing(self):
-        for name, tools in (("worker-dev", ["Bash", "Read", "Edit", "Write"]), ("worker-review", ["Bash", "Read"]),
-                            ("cutter", ["Bash", "Read", "Write", "Skill"])):
+        for name, tools in (("worker-dev", ["Bash", "Read", "Edit", "Write"]), ("worker-review", ["Bash", "Read"])):
             with open(os.path.join(ROOT, "content", "agents", name + ".json")) as f:
                 d = json.load(f)
             self.assertEqual(d["compact_window"], 133000, name)

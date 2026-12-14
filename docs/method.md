@@ -17,12 +17,12 @@ a conversation, so a step can be measured, done again, or given to another model
 |---|---|---|---|---|
 | 1. Shaping | the role `spec`, in a chat with the owner | Fable | the owner's words | an OpenSpec change: why, the specs, the decisions, the tasks with a model each |
 | 2. Approval | the owner | | the change's pull request | its merge |
-| 3. Cutting | the role `cutter` | Opus | the merged change, the code | the cards, as issues |
+| 3. Cutting | the orchestrator itself | the strong session | the merged change, the code | the cards, as issues |
 | 4. Doing | a worker | the card's label | one card | the card's branch |
-| 5. Review | a second worker for each card; a model above for the whole | Haiku; one above the doers' | the card's branch; then the group's pull request | a pass, or findings |
+| 5. Review | a second worker for each card; a model above for the whole | Haiku; Haiku | the card's branch; then the group's branch and the change's spec | a pass, or findings |
 | 6. Merge | auto-merge, on the required checks | | a reviewed pull request | the code in `main` |
 
-The way back is as fixed as the way down. A card that failed twice goes up to the cutter. A cutter that finds the
+The way back is as fixed as the way down. A card that failed twice goes up to the orchestrator. One that finds the
 change unclear asks on the change and marks it `needs-decision`. Nobody lower fills a gap by a guess.
 
 ## A card
@@ -56,15 +56,15 @@ The state is in labels, so that a program and a person read the same:
 The stage of the plan is the issue's milestone ("Stage 0" to "Stage 5"). `docs/cards-labels.sh` makes the labels
 and the milestones.
 
-One card is one branch `card/N-words`. A pull request is not a card but one whole thing: the cutter puts the cards
+One card is one branch `card/N-words`. A pull request is not a card but one whole thing: the orchestrator puts the cards
 that make one (a frame with its fills) into a group, named in each card's "Lands in", with a branch `group/NAME`. A card's branch is merged into its group's after the first review, and the card is
 closed and counted then. When the group is whole, the project's whole tests are run on its branch on the machine,
-a model above reviews the branch once, and only then the one pull request is opened, with its auto-merge on. A card whole by itself has a pull request of its own. Nobody waits for a merge:
+one more Haiku run reviews the branch against the change's spec once, and only then the one pull request is opened, with its auto-merge on. The one who opens it first reads the repository's rules by the page of `repo-rules` ([repo-rules.md](repo-rules.md)), to know which checks and approvals the pull request waits for. A card whole by itself has a pull request of its own. Nobody waits for a merge:
 a worker ends with its card, and the next card is given out.
 
 ## The kinds of a card
 
-- **cut**: cuts a stage or a change into cards. Its result is the cards. Each stage not yet cut holds one such
+- **cut**: a note of a stage not yet cut, taken by the orchestrator itself (`cards/run` starts no worker for it). Its result is the cards. Each stage not yet cut holds one such
   card from the first day, blocked by the stage before, so the next step of the plan is always an open issue and
   nothing is left to memory. A later stage is not cut ahead: the numbers of the stage before make its cards better.
 - **frame**: the types, the signatures and the failing tests of a module, by a stronger model.
@@ -74,21 +74,27 @@ a worker ends with its card, and the next card is given out.
 
 ## Which model
 
-To begin with: Opus for the contracts and frames of the core, anything with access or keys, the server, the
-runner, the live checks, the cutting. Sonnet for a bounded module with decisions inside. Haiku for a fill, a pure
-function ported under a recorded output, a fixture, a document. The count below moves a kind of card up or down;
-the table is changed by numbers, in the design.
+A card is Haiku's unless a reason is written in the card. Sonnet after two failed Haiku tries, or for a choice
+left in the card. Opus only for a frame that sets a contract several cards share, or after Sonnet failed. The
+orchestrator cuts so that Haiku can do it: small cards, finished texts and commands, a frame with failing tests
+before the fills. The count below shows when the cutting is at fault; the rule is changed by numbers, in the design.
+
+For the one who cuts, two lessons:
+- A decision that changes a card is written into the card's body (Files, Done when, Do not touch), not only in a
+  comment: a worker stops, rightly, when the body and a comment disagree.
+- Before a card is given out, check its text against the frame's tests it forbids to change, and the order of its
+  own requirements against its own test case.
+
+A worker's stop with `needs-decision` on a contradiction is the right behaviour and costs about a cent.
 
 ## The orchestrator
 
-The orchestrator is a module with no model in it. It reads the cards; for a `ready` card it starts a worker of
-the card's model and role in a worktree of the card's branch, with the card as the first message; when the run
-ends it looks for the card's branch, counts the try, starts the review, sets `blocked` after two
-failed tries, writes the count. It never cuts and never merges.
-
-The cutter is not the orchestrator. The cutter is a role with a model and decides how the work is cut; the
-orchestrator gives its work out as any other card. The cutter is a worker with a session of its own, not a
-subagent: its conversation is kept, so a card that came back goes to the cutter that made it.
+The orchestrator is a role (W18): a session that talks with the user, shapes the work and cuts it into cards
+itself. Its hands are `cards/run`, the count and the labels: for a `ready` card it starts a worker of the card's
+model and role in a worktree of the card's branch, with the card as the first message; when the run ends it looks
+for the card's branch, counts the try, starts the review, sets `blocked` after two failed tries, writes the count.
+It never merges. It reads the review's comment and the tests' output, the change itself only where they disagree
+or it touches a hook, the settings, a prompt or access.
 
 First a card is given by hand (the page's "give"); then by a loop, off by default, with the owner's limits:
 the agents at once, the cards a day, the spend a day. Every step is a label or a comment on the issue, so a person
@@ -103,10 +109,9 @@ Until the module exists, a strong session gives the cards out by these same rule
 - Its whole task is the card and `docs/cards.md`.
 - Until the kit's own stream runner is there, `cards/run N` starts it and `cards/run N --review` starts the first
   review: the role and the model by the card's labels, the plan the kit makes for that role, the worktree, the
-  first message; then the try's count as one line. Its roles are `content/agents/worker-dev`, `worker-review` and
-  `cutter`, on the shared text `content/agents/worker.md`.
+  first message; then the try's count as one line. Its roles are `content/agents/worker-dev`, `worker-review`, on the shared text `content/agents/worker.md`.
 - Its compaction window is 133000, so that the compaction comes at 100k of context (Claude Code compacts 33k
-  before the window). A card whose run compacted was cut too large, and goes back to the cutter.
+  before the window). A card whose run compacted was cut too large, and goes back to the orchestrator.
 - It works in its own worktree, with permissions that ask nothing: nobody is there to answer. A question is a
   comment on the card and `needs-decision`, and the worker ends.
 - The workers are a family of roles, one for a kind of work, each with only the skills and tools that work needs.
@@ -120,9 +125,9 @@ The first review of every card is a second Haiku worker that did not write it. I
 the card's "Done when", "Files" and "Do not touch", runs the card's command, and writes the result on the card: a comment and the label `reviewed`, or its findings. (GitHub's own "approve" is refused to it: both
 workers act as the kit's App, which opened the pull request.)
 
-A model above the doer's reviews what a Haiku cannot judge: a frame, a cut, a card on Sonnet or Opus. For a fill
-that second review stays during the pilot and is counted; if it finds little after Haiku's pass, fills go to the
-merge on Haiku's review alone. That is the owner's decision, on the numbers.
+This validation is the card's only review, whatever the card's model. The group gets one more Haiku review of its
+branch against the change's spec, plus the project's whole tests. It is not skipped: it found five faults that
+every card's review had passed.
 
 ## The machine first, GitHub last
 
